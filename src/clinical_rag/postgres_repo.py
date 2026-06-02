@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .models import ClinicalChunk, FactCandidate, NormalizedClinicalBundle
+from .qdrant_payload import make_qdrant_point_id
 
 
 def _sha_json(payload: Any) -> str:
@@ -116,7 +117,7 @@ class PostgresRepository:
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (chunk_ref_code) DO UPDATE SET text_for_embedding = EXCLUDED.text_for_embedding, text_for_llm = EXCLUDED.text_for_llm, updated_at = now()
                     """,
-                    (chunk.chunk_ref_code, chunk.tenant_id, chunk.patient_ref_code, chunk.examination_ref_code, chunk.chunk_type, chunk.source_ref_type, chunk.source_ref_code, chunk.parent_ref_code, chunk.date, chunk.is_abnormal, chunk.text_for_embedding, chunk.text_for_llm, chunk.content_sha256, chunk.chunk_ref_code),
+                    (chunk.chunk_ref_code, chunk.tenant_id, chunk.patient_ref_code, chunk.examination_ref_code, chunk.chunk_type, chunk.source_ref_type, chunk.source_ref_code, chunk.parent_ref_code, chunk.date, chunk.is_abnormal, chunk.text_for_embedding, chunk.text_for_llm, chunk.content_sha256, make_qdrant_point_id(chunk.tenant_id, chunk.chunk_ref_code)),
                 )
 
     def fetch_chunks(self, chunk_ref_codes: list[str]) -> list[ClinicalChunk]:

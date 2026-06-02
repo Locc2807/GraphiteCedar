@@ -30,6 +30,7 @@ class Settings:
     langflow_ingest_flow_id: str = ""
     langflow_use_flow_for_chat: bool = False
     langflow_use_flow_for_ingest: bool = False
+    hybrid_search_enabled: bool = False
     examinations_dir: str = "/app/examinations"
     enable_startup_ingest: bool = False
     tenant_id: str = "default"
@@ -64,6 +65,7 @@ def get_settings() -> Settings:
         langflow_ingest_flow_id=os.getenv("LANGFLOW_INGEST_FLOW_ID", Settings.langflow_ingest_flow_id),
         langflow_use_flow_for_chat=as_bool("LANGFLOW_USE_FLOW_FOR_CHAT", Settings.langflow_use_flow_for_chat),
         langflow_use_flow_for_ingest=as_bool("LANGFLOW_USE_FLOW_FOR_INGEST", Settings.langflow_use_flow_for_ingest),
+        hybrid_search_enabled=as_bool("HYBRID_SEARCH_ENABLED", Settings.hybrid_search_enabled),
         examinations_dir=os.getenv("EXAMINATIONS_DIR", Settings.examinations_dir),
         enable_startup_ingest=as_bool("ENABLE_STARTUP_INGEST", Settings.enable_startup_ingest),
         tenant_id=os.getenv("TENANT_ID", Settings.tenant_id),
