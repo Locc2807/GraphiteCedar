@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 
 from .models import ClinicalChunk, FactCandidate
-from .qdrant_payload import build_qdrant_payload
+from .qdrant_payload import build_qdrant_payload, make_qdrant_point_id
 
 
 class ExternalServiceError(RuntimeError):
@@ -14,7 +14,15 @@ class ExternalServiceError(RuntimeError):
 
 
 class OpenAIEmbeddingClient:
-    def __init__(self, base_url: str, api_key: str, model: str, *, timeout: float = 60.0, http_client: httpx.Client | None = None):
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        *,
+        timeout: float = 60.0,
+        http_client: httpx.Client | None = None,
+    ):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -29,11 +37,15 @@ class OpenAIEmbeddingClient:
             json={"model": self.model, "input": texts},
         )
         if response.status_code >= 400:
-            raise ExternalServiceError(f"embedding request failed: {response.status_code} {response.text}")
+            raise ExternalServiceError(
+                f"embedding request failed: {response.status_code} {response.text}"
+            )
         data = response.json().get("data", [])
         vectors = [item["embedding"] for item in data]
         if len(vectors) != len(texts):
-            raise ExternalServiceError("embedding response length does not match input length")
+            raise ExternalServiceError(
+                "embedding response length does not match input length"
+            )
         return vectors
 
     def detect_dimension(self) -> int:
@@ -41,7 +53,15 @@ class OpenAIEmbeddingClient:
 
 
 class OpenAILLMClient:
-    def __init__(self, base_url: str, api_key: str, model: str, *, timeout: float = 60.0, http_client: httpx.Client | None = None):
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        *,
+        timeout: float = 60.0,
+        http_client: httpx.Client | None = None,
+    ):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -51,10 +71,19 @@ class OpenAILLMClient:
         response = self.http.post(
             f"{self.base_url}/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
-            json={"model": self.model, "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}], "temperature": 0},
+            json={
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0,
+            },
         )
         if response.status_code >= 400:
-            raise ExternalServiceError(f"LLM request failed: {response.status_code} {response.text}")
+            raise ExternalServiceError(
+                f"LLM request failed: {response.status_code} {response.text}"
+            )
         return response.json()["choices"][0]["message"]["content"]
 
     def complete_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
@@ -62,13 +91,32 @@ class OpenAILLMClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as exc:
-            raise ExternalServiceError(f"LLM returned invalid JSON: {text[:200]}") from exc
+            raise ExternalServiceError(
+                f"LLM returned invalid JSON: {text[:200]}"
+            ) from exc
 
 
 class QdrantClient:
-    PAYLOAD_INDEX_FIELDS = ["tenant_id", "patient_ref_code", "chunk_ref_code", "chunk_type", "date", "source_ref_type", "source_ref_code", "examination_ref_code", "is_abnormal"]
+    PAYLOAD_INDEX_FIELDS = [
+        "tenant_id",
+        "patient_ref_code",
+        "chunk_ref_code",
+        "chunk_type",
+        "date",
+        "source_ref_type",
+        "source_ref_code",
+        "examination_ref_code",
+        "is_abnormal",
+    ]
 
-    def __init__(self, url: str, collection: str, *, timeout: float = 60.0, http_client: httpx.Client | None = None):
+    def __init__(
+        self,
+        url: str,
+        collection: str,
+        *,
+        timeout: float = 60.0,
+        http_client: httpx.Client | None = None,
+    ):
         self.url = url.rstrip("/")
         self.collection = collection
         self.http = http_client or httpx.Client(timeout=timeout)
@@ -76,39 +124,91 @@ class QdrantClient:
     def ensure_collection(self, vector_size: int) -> None:
         body = {"vectors": {"size": vector_size, "distance": "Cosine"}}
         response = self.http.put(f"{self.url}/collections/{self.collection}", json=body)
-        if response.status_code >= 400:
-            raise ExternalServiceError(f"Qdrant collection create failed: {response.status_code} {response.text}")
+        if response.status_code >= 400 and response.status_code != 409:
+            raise ExternalServiceError(
+                f"Qdrant collection create failed: {response.status_code} {response.text}"
+            )
         for field in self.PAYLOAD_INDEX_FIELDS:
             schema = "bool" if field == "is_abnormal" else "keyword"
-            self.http.put(f"{self.url}/collections/{self.collection}/index", json={"field_name": field, "field_schema": schema})
+            self.http.put(
+                f"{self.url}/collections/{self.collection}/index",
+                json={"field_name": field, "field_schema": schema},
+            )
 
-    def upsert_chunks(self, chunks: list[ClinicalChunk], embeddings: list[list[float]]) -> None:
-        points = [{"id": chunk.chunk_ref_code, "vector": vector, "payload": build_qdrant_payload(chunk)} for chunk, vector in zip(chunks, embeddings, strict=True)]
-        response = self.http.put(f"{self.url}/collections/{self.collection}/points?wait=true", json={"points": points})
+    def upsert_chunks(
+        self, chunks: list[ClinicalChunk], embeddings: list[list[float]]
+    ) -> None:
+        points = [
+            {
+                "id": make_qdrant_point_id(chunk.tenant_id, chunk.chunk_ref_code),
+                "vector": vector,
+                "payload": build_qdrant_payload(chunk),
+            }
+            for chunk, vector in zip(chunks, embeddings, strict=True)
+        ]
+        response = self.http.put(
+            f"{self.url}/collections/{self.collection}/points?wait=true",
+            json={"points": points},
+        )
         if response.status_code >= 400:
-            raise ExternalServiceError(f"Qdrant upsert failed: {response.status_code} {response.text}")
+            raise ExternalServiceError(
+                f"Qdrant upsert failed: {response.status_code} {response.text}"
+            )
 
-    def search(self, query_vector: list[float], *, patient_ref_code: str | None, chunk_types: list[str], limit: int = 8) -> list[dict[str, Any]]:
+    def search(
+        self,
+        query_vector: list[float],
+        *,
+        patient_ref_code: str | None,
+        chunk_types: list[str],
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
         must = []
         if patient_ref_code:
-            must.append({"key": "patient_ref_code", "match": {"value": patient_ref_code}})
+            must.append(
+                {"key": "patient_ref_code", "match": {"value": patient_ref_code}}
+            )
         if chunk_types:
             must.append({"key": "chunk_type", "match": {"any": chunk_types}})
-        body: dict[str, Any] = {"vector": query_vector, "limit": limit, "with_payload": True}
+        body: dict[str, Any] = {
+            "vector": query_vector,
+            "limit": limit,
+            "with_payload": True,
+        }
         if must:
             body["filter"] = {"must": must}
-        response = self.http.post(f"{self.url}/collections/{self.collection}/points/search", json=body)
+        response = self.http.post(
+            f"{self.url}/collections/{self.collection}/points/search", json=body
+        )
         if response.status_code >= 400:
-            raise ExternalServiceError(f"Qdrant search failed: {response.status_code} {response.text}")
+            raise ExternalServiceError(
+                f"Qdrant search failed: {response.status_code} {response.text}"
+            )
         results = response.json().get("result", [])
-        return [{"chunk_ref_code": item.get("payload", {}).get("chunk_ref_code"), "score": item.get("score", 0), "payload": item.get("payload", {})} for item in results]
+        return [
+            {
+                "chunk_ref_code": item.get("payload", {}).get("chunk_ref_code"),
+                "score": item.get("score", 0),
+                "payload": item.get("payload", {}),
+            }
+            for item in results
+        ]
 
     def health(self) -> bool:
-        return self.http.get(f"{self.url}/collections/{self.collection}").status_code < 500
+        return (
+            self.http.get(f"{self.url}/collections/{self.collection}").status_code < 500
+        )
 
 
 class LangflowClient:
-    def __init__(self, url: str, api_key: str = "", *, timeout: float = 60.0, http_client: httpx.Client | None = None):
+    def __init__(
+        self,
+        url: str,
+        api_key: str = "",
+        *,
+        timeout: float = 60.0,
+        http_client: httpx.Client | None = None,
+    ):
         self.url = url.rstrip("/")
         self.api_key = api_key
         self.http = http_client or httpx.Client(timeout=timeout)
@@ -119,24 +219,65 @@ class LangflowClient:
     def list_flows(self) -> list[dict[str, Any]]:
         response = self.http.get(f"{self.url}/api/v1/flows", headers=self._headers())
         if response.status_code >= 400:
-            raise ExternalServiceError(f"Langflow list failed: {response.status_code} {response.text}")
+            raise ExternalServiceError(
+                f"Langflow list failed: {response.status_code} {response.text}"
+            )
         data = response.json()
         return data if isinstance(data, list) else data.get("flows", [])
 
     def get_flow(self, flow_id: str) -> dict[str, Any]:
-        response = self.http.get(f"{self.url}/api/v1/flows/{flow_id}", headers=self._headers())
+        response = self.http.get(
+            f"{self.url}/api/v1/flows/{flow_id}", headers=self._headers()
+        )
         if response.status_code >= 400:
-            raise ExternalServiceError(f"Langflow get failed: {response.status_code} {response.text}")
+            raise ExternalServiceError(
+                f"Langflow get failed: {response.status_code} {response.text}"
+            )
         return response.json()
 
     def run_flow(self, flow_id: str, inputs: dict[str, Any]) -> dict[str, Any]:
-        response = self.http.post(f"{self.url}/api/v1/run/{flow_id}", headers=self._headers(), json=inputs)
+        response = self.http.post(
+            f"{self.url}/api/v1/run/{flow_id}", headers=self._headers(), json=inputs
+        )
         if response.status_code >= 400:
-            raise ExternalServiceError(f"Langflow run failed: {response.status_code} {response.text}")
+            raise ExternalServiceError(
+                f"Langflow run failed: {response.status_code} {response.text}"
+            )
         return response.json()
 
 
 class Neo4jClient:
+    ALLOWED_GRAPH_LABELS = {
+        "Patient",
+        "Encounter",
+        "LabPanel",
+        "LabObservation",
+        "LabTestConcept",
+        "ImagingStudy",
+        "ImagingFinding",
+        "BodyStructure",
+        "Prescription",
+        "MedicationOrder",
+        "DrugConcept",
+        "DiagnosisMention",
+        "ConditionConcept",
+    }
+    ALLOWED_GRAPH_RELATIONSHIP_TYPES = {
+        "HAS_ENCOUNTER",
+        "NEXT_ENCOUNTER",
+        "HAS_LAB_PANEL",
+        "HAS_OBSERVATION",
+        "OF_TEST",
+        "HAS_IMAGING",
+        "HAS_FINDING",
+        "INVOLVES_BODY_STRUCTURE",
+        "HAS_PRESCRIPTION",
+        "CONTAINS",
+        "OF_DRUG",
+        "HAS_DIAGNOSIS",
+        "OF_CONDITION",
+    }
+
     def __init__(self, uri: str, user: str, password: str):
         self.uri = uri
         self.user = user
@@ -147,7 +288,9 @@ class Neo4jClient:
         if self.driver is None:
             from neo4j import GraphDatabase
 
-            self.driver = GraphDatabase.driver(self.uri, auth=(self.user, self.password))
+            self.driver = GraphDatabase.driver(
+                self.uri, auth=(self.user, self.password)
+            )
         return self.driver
 
     def apply_constraints(self, cypher_text: str = "") -> None:
@@ -170,11 +313,26 @@ class Neo4jClient:
                 session.run(statement)
 
     def upsert_graph(self, graph) -> None:
+        for node in graph.nodes:
+            label = node["label"]
+            if label not in self.ALLOWED_GRAPH_LABELS:
+                raise ValueError(f"Neo4j graph label is not allowed: {label!r}")
+        for rel in graph.relationships:
+            rel_type = rel["type"]
+            if rel_type not in self.ALLOWED_GRAPH_RELATIONSHIP_TYPES:
+                raise ValueError(
+                    f"Neo4j graph relationship type is not allowed: {rel_type!r}"
+                )
+
         with self._driver().session() as session:
             for node in graph.nodes:
                 label = node["label"]
                 props = node["properties"]
-                session.run(f"MERGE (n:{label} {{ref_code: $ref_code}}) SET n += $props", ref_code=props.get("ref_code"), props=props)
+                session.run(
+                    f"MERGE (n:{label} {{ref_code: $ref_code}}) SET n += $props",
+                    ref_code=props.get("ref_code"),
+                    props=props,
+                )
             for rel in graph.relationships:
                 session.run(
                     "MATCH (a {ref_code: $start_ref}) MATCH (b {ref_code: $end_ref}) "
