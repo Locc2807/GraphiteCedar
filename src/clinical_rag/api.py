@@ -6,7 +6,13 @@ from typing import Any
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
-from .clients import LangflowClient, Neo4jClient, OpenAIEmbeddingClient, OpenAILLMClient, QdrantClient
+from .clients import (
+    LangflowClient,
+    Neo4jClient,
+    OpenAIEmbeddingClient,
+    OpenAILLMClient,
+    QdrantClient,
+)
 from .config import Settings, get_settings
 from .ingestion import IngestionService
 from .postgres_repo import PostgresRepository
@@ -15,24 +21,59 @@ from .query_pipeline import QueryPipeline
 
 def build_services(settings: Settings):
     postgres = PostgresRepository(settings.postgres_dsn)
-    embedder = OpenAIEmbeddingClient(settings.embedding_base_url, settings.embedding_api_key, settings.embedding_model)
+    embedder = OpenAIEmbeddingClient(
+        settings.embedding_base_url,
+        settings.embedding_api_key,
+        settings.embedding_model,
+    )
     qdrant = QdrantClient(settings.qdrant_url, settings.qdrant_collection)
-    neo4j = Neo4jClient(settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password)
-    router_llm = OpenAILLMClient(settings.openai_base_url, settings.openai_api_key, settings.router_model)
-    reranker_llm = OpenAILLMClient(settings.reranker_base_url, settings.reranker_api_key, settings.reranker_model)
-    fact_llm = OpenAILLMClient(settings.openai_base_url, settings.openai_api_key, settings.fact_extractor_model)
-    ingestion_service = IngestionService(postgres, embedder, qdrant, neo4j, tenant_id=settings.tenant_id)
-    query_pipeline = QueryPipeline(postgres, qdrant, embedder, router_llm, reranker_llm, fact_llm)
+    neo4j = Neo4jClient(
+        settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
+    )
+    router_llm = OpenAILLMClient(
+        settings.openai_base_url, settings.openai_api_key, settings.router_model
+    )
+    reranker_llm = OpenAILLMClient(
+        settings.reranker_base_url, settings.reranker_api_key, settings.reranker_model
+    )
+    fact_llm = OpenAILLMClient(
+        settings.openai_base_url, settings.openai_api_key, settings.fact_extractor_model
+    )
+    answer_llm = OpenAILLMClient(
+        settings.openai_base_url, settings.openai_api_key, settings.openai_model
+    )
+    ingestion_service = IngestionService(
+        postgres, embedder, qdrant, neo4j, tenant_id=settings.tenant_id
+    )
+    query_pipeline = QueryPipeline(
+        postgres,
+        qdrant,
+        embedder,
+        router_llm,
+        reranker_llm,
+        fact_llm,
+        answer_llm=answer_llm,
+        neo4j=neo4j,
+    )
     langflow = LangflowClient(settings.langflow_url, settings.langflow_api_key)
     return ingestion_service, query_pipeline, langflow, postgres, qdrant, neo4j
 
 
-def create_app(*, settings: Settings | None = None, ingestion_service=None, query_pipeline=None, langflow_client=None) -> FastAPI:
+def create_app(
+    *,
+    settings: Settings | None = None,
+    ingestion_service=None,
+    query_pipeline=None,
+    langflow_client=None,
+) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if app.state.settings.enable_startup_ingest and app.state.ingestion_service is not None:
+        if (
+            app.state.settings.enable_startup_ingest
+            and app.state.ingestion_service is not None
+        ):
             directory = Path(app.state.settings.examinations_dir)
             if directory.exists():
                 app.state.ingestion_service.ingest_directory(directory)
@@ -79,17 +120,34 @@ def create_app(*, settings: Settings | None = None, ingestion_service=None, quer
     async def upload_clinical_file(file: UploadFile = File(...)) -> dict[str, Any]:
         if settings.langflow_use_flow_for_ingest:
             if not settings.langflow_ingest_flow_id:
-                raise HTTPException(500, "LANGFLOW_INGEST_FLOW_ID must be set when LANGFLOW_USE_FLOW_FOR_INGEST=true")
-            result = app.state.langflow_client.run_flow(settings.langflow_ingest_flow_id, {"filename": file.filename, "content": (await file.read()).decode("utf-8")})
-            return {"status": "submitted", "flow_id": settings.langflow_ingest_flow_id, "result": result}
+                raise HTTPException(
+                    500,
+                    "LANGFLOW_INGEST_FLOW_ID must be set when LANGFLOW_USE_FLOW_FOR_INGEST=true",
+                )
+            result = app.state.langflow_client.run_flow(
+                settings.langflow_ingest_flow_id,
+                {
+                    "filename": file.filename,
+                    "content": (await file.read()).decode("utf-8"),
+                },
+            )
+            return {
+                "status": "submitted",
+                "flow_id": settings.langflow_ingest_flow_id,
+                "result": result,
+            }
         try:
-            return app.state.ingestion_service.ingest_file(await file.read(), file.filename or "upload.json")
+            return app.state.ingestion_service.ingest_file(
+                await file.read(), file.filename or "upload.json"
+            )
         except Exception as exc:
             raise HTTPException(500, str(exc)) from exc
 
     @app.get("/api/v1/ingestion-runs/{ingestion_run_ref_code}")
     def ingestion_status(ingestion_run_ref_code: str) -> dict[str, Any]:
-        run = app.state.ingestion_service.postgres.get_ingestion_run(ingestion_run_ref_code)
+        run = app.state.ingestion_service.postgres.get_ingestion_run(
+            ingestion_run_ref_code
+        )
         if run is None:
             raise HTTPException(404, "ingestion run not found")
         return dict(run)
@@ -105,10 +163,25 @@ def create_app(*, settings: Settings | None = None, ingestion_service=None, quer
     def chat_query(payload: dict[str, Any]) -> dict[str, Any]:
         if settings.langflow_use_flow_for_chat:
             if not settings.langflow_chat_flow_id:
-                raise HTTPException(500, "LANGFLOW_CHAT_FLOW_ID must be set when LANGFLOW_USE_FLOW_FOR_CHAT=true")
-            result = app.state.langflow_client.run_flow(settings.langflow_chat_flow_id, payload)
-            return {"answer": result.get("answer", str(result)), "route_plan": result.get("route_plan", {}), "evidence": result.get("evidence", []), "memory_used": result.get("memory_used", []), "flow_id": settings.langflow_chat_flow_id}
-        return app.state.query_pipeline.answer(payload["query"], payload.get("patient_ref_code"), payload.get("session_ref_code"))
+                raise HTTPException(
+                    500,
+                    "LANGFLOW_CHAT_FLOW_ID must be set when LANGFLOW_USE_FLOW_FOR_CHAT=true",
+                )
+            result = app.state.langflow_client.run_flow(
+                settings.langflow_chat_flow_id, payload
+            )
+            return {
+                "answer": result.get("answer", str(result)),
+                "route_plan": result.get("route_plan", {}),
+                "evidence": result.get("evidence", []),
+                "memory_used": result.get("memory_used", []),
+                "flow_id": settings.langflow_chat_flow_id,
+            }
+        return app.state.query_pipeline.answer(
+            payload["query"],
+            payload.get("patient_ref_code"),
+            payload.get("session_ref_code"),
+        )
 
     @app.get("/api/v1/flows")
     def list_flows() -> dict[str, Any]:
