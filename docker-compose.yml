@@ -114,8 +114,9 @@ services:
       - "127.0.0.1:${LANGFLOW_HOST_PORT:-17860}:7860"
     volumes:
       - langflow-data:/app/langflow
-      - ./langflow/custom_components:/app/custom_components:ro
+      - ./langflow/custom_components:/app/custom_components
       - ./src:/app/src:ro
+    # Note: custom components are in /app/custom_components/clinical_rag/
     depends_on:
       postgres:
         condition: service_healthy
