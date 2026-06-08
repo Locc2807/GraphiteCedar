@@ -13,7 +13,9 @@ class ParserError(ValueError):
 def parse_clinical_json(file_bytes: bytes, filename: str) -> ParsedClinicalFile:
     try:
         loaded = json.loads(file_bytes.decode("utf-8-sig"))
-    except Exception as exc:  # pragma: no cover - exact JSON error type is not useful here
+    except (
+        Exception
+    ) as exc:  # pragma: no cover - exact JSON error type is not useful here
         raise ParserError(f"invalid JSON in {filename}: {exc}") from exc
 
     if isinstance(loaded, dict):
@@ -31,6 +33,8 @@ def parse_clinical_json(file_bytes: bytes, filename: str) -> ParsedClinicalFile:
             raise ParserError(f"{filename}:/[{index}]/patient_ref_code is required")
         if not examination_ref_code:
             raise ParserError(f"{filename}:/[{index}]/examination_ref_code is required")
-        exams.append(ParsedExam(str(patient_ref_code), str(examination_ref_code), record))
+        exams.append(
+            ParsedExam(str(patient_ref_code), str(examination_ref_code), record)
+        )
 
     return ParsedClinicalFile(filename=filename, raw_json=records, examinations=exams)

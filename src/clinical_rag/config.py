@@ -56,17 +56,31 @@ def get_settings() -> Settings:
         reranker_base_url=os.getenv("RERANKER_BASE_URL", Settings.reranker_base_url),
         reranker_api_key=os.getenv("RERANKER_API_KEY", Settings.reranker_api_key),
         reranker_model=os.getenv("RERANKER_MODEL", Settings.reranker_model),
-        fact_extractor_model=os.getenv("FACT_EXTRACTOR_MODEL", Settings.fact_extractor_model),
+        fact_extractor_model=os.getenv(
+            "FACT_EXTRACTOR_MODEL", Settings.fact_extractor_model
+        ),
         router_model=os.getenv("ROUTER_MODEL", Settings.router_model),
         hyde_model=os.getenv("HYDE_MODEL", Settings.hyde_model),
         langflow_url=os.getenv("LANGFLOW_URL", Settings.langflow_url),
         langflow_api_key=os.getenv("LANGFLOW_API_KEY", Settings.langflow_api_key),
-        langflow_chat_flow_id=os.getenv("LANGFLOW_CHAT_FLOW_ID", Settings.langflow_chat_flow_id),
-        langflow_ingest_flow_id=os.getenv("LANGFLOW_INGEST_FLOW_ID", Settings.langflow_ingest_flow_id),
-        langflow_use_flow_for_chat=as_bool("LANGFLOW_USE_FLOW_FOR_CHAT", Settings.langflow_use_flow_for_chat),
-        langflow_use_flow_for_ingest=as_bool("LANGFLOW_USE_FLOW_FOR_INGEST", Settings.langflow_use_flow_for_ingest),
-        hybrid_search_enabled=as_bool("HYBRID_SEARCH_ENABLED", Settings.hybrid_search_enabled),
+        langflow_chat_flow_id=os.getenv(
+            "LANGFLOW_CHAT_FLOW_ID", Settings.langflow_chat_flow_id
+        ),
+        langflow_ingest_flow_id=os.getenv(
+            "LANGFLOW_INGEST_FLOW_ID", Settings.langflow_ingest_flow_id
+        ),
+        langflow_use_flow_for_chat=as_bool(
+            "LANGFLOW_USE_FLOW_FOR_CHAT", Settings.langflow_use_flow_for_chat
+        ),
+        langflow_use_flow_for_ingest=as_bool(
+            "LANGFLOW_USE_FLOW_FOR_INGEST", Settings.langflow_use_flow_for_ingest
+        ),
+        hybrid_search_enabled=as_bool(
+            "HYBRID_SEARCH_ENABLED", Settings.hybrid_search_enabled
+        ),
         examinations_dir=os.getenv("EXAMINATIONS_DIR", Settings.examinations_dir),
-        enable_startup_ingest=as_bool("ENABLE_STARTUP_INGEST", Settings.enable_startup_ingest),
+        enable_startup_ingest=as_bool(
+            "ENABLE_STARTUP_INGEST", Settings.enable_startup_ingest
+        ),
         tenant_id=os.getenv("TENANT_ID", Settings.tenant_id),
     )

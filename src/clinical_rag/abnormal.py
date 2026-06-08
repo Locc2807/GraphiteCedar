@@ -20,7 +20,9 @@ def detect_abnormal(result: object, normal_value: object) -> AbnormalResult:
         is_positive = "DƯƠNG" in raw_result or "DUONG" in raw_result
         is_negative = "ÂM" in raw_result or "AM" in raw_result
         if is_positive:
-            return AbnormalResult(True, "qualitative", "positive result differs from negative normal")
+            return AbnormalResult(
+                True, "qualitative", "positive result differs from negative normal"
+            )
         if is_negative:
             return AbnormalResult(False, None, None)
 
@@ -44,10 +46,14 @@ def detect_abnormal(result: object, normal_value: object) -> AbnormalResult:
         threshold = float(threshold_text)
         if op in {">", ">=", "≥"}:
             if value < threshold or (op == ">" and value <= threshold):
-                return AbnormalResult(True, "low", f"{value} below required {op} {threshold}")
+                return AbnormalResult(
+                    True, "low", f"{value} below required {op} {threshold}"
+                )
             return AbnormalResult(False, None, None)
         if value > threshold or (op == "<" and value >= threshold):
-            return AbnormalResult(True, "high", f"{value} above required {op} {threshold}")
+            return AbnormalResult(
+                True, "high", f"{value} above required {op} {threshold}"
+            )
         return AbnormalResult(False, None, None)
 
     return AbnormalResult(None, "unknown", "normal range is unparseable")

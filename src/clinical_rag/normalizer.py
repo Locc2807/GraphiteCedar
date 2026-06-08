@@ -3,10 +3,31 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .models import DrugItem, ImageReport, LabItem, LabPanel, NormalizedClinicalBundle, NormalizedExam, Prescription
+from .models import (
+    DrugItem,
+    ImageReport,
+    LabItem,
+    LabPanel,
+    NormalizedClinicalBundle,
+    NormalizedExam,
+    Prescription,
+)
 
 
-_SUPERSCRIPTS = str.maketrans({"⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9"})
+_SUPERSCRIPTS = str.maketrans(
+    {
+        "⁰": "0",
+        "¹": "1",
+        "²": "2",
+        "³": "3",
+        "⁴": "4",
+        "⁵": "5",
+        "⁶": "6",
+        "⁷": "7",
+        "⁸": "8",
+        "⁹": "9",
+    }
+)
 
 
 def blank_to_none(value: Any) -> Any:
@@ -21,7 +42,9 @@ def parse_number(value: Any) -> float | None:
     if isinstance(value, int | float):
         return float(value)
     text = str(value).strip().replace(",", ".").translate(_SUPERSCRIPTS)
-    scientific = re.search(r"(-?\d+(?:\.\d+)?)\s*x\s*10\s*\^?\s*(-?\d+)", text, flags=re.IGNORECASE)
+    scientific = re.search(
+        r"(-?\d+(?:\.\d+)?)\s*x\s*10\s*\^?\s*(-?\d+)", text, flags=re.IGNORECASE
+    )
     if scientific:
         return round(float(scientific.group(1)) * (10 ** int(scientific.group(2))), 12)
     match = re.search(r"-?\d+(?:\.\d+)?", text)
@@ -70,7 +93,9 @@ def normalize_exam(exam: dict[str, Any]) -> NormalizedExam:
 def normalize_bundle(parsed) -> NormalizedClinicalBundle:
     from .abnormal import detect_abnormal
 
-    patient_ref_code = parsed.examinations[0].patient_ref_code if parsed.examinations else ""
+    patient_ref_code = (
+        parsed.examinations[0].patient_ref_code if parsed.examinations else ""
+    )
     bundle = NormalizedClinicalBundle(patient_ref_code=patient_ref_code)
     for parsed_exam in parsed.examinations:
         exam = parsed_exam.raw_payload
@@ -81,57 +106,90 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
         patient_ref = normalized_exam.patient_ref_code
 
         for report in exam.get("image_analyse") or []:
-            bundle.image_reports.append(ImageReport(
-                image_analyse_ref_code=str(report["image_analyse_ref_code"]),
-                examination_ref_code=str(report.get("examination_ref_code") or exam_ref),
-                patient_ref_code=patient_ref,
-                date_of_examination=blank_to_none(report.get("date_of_examination") or exam_date),
-                action_code=blank_to_none(report.get("action_code")),
-                action_name=blank_to_none(report.get("action_name")),
-                request=blank_to_none(report.get("request")),
-                summary=blank_to_none(report.get("summary")),
-                raw_payload=report,
-            ))
+            bundle.image_reports.append(
+                ImageReport(
+                    image_analyse_ref_code=str(report["image_analyse_ref_code"]),
+                    examination_ref_code=str(
+                        report.get("examination_ref_code") or exam_ref
+                    ),
+                    patient_ref_code=patient_ref,
+                    date_of_examination=blank_to_none(
+                        report.get("date_of_examination") or exam_date
+                    ),
+                    action_code=blank_to_none(report.get("action_code")),
+                    action_name=blank_to_none(report.get("action_name")),
+                    request=blank_to_none(report.get("request")),
+                    summary=blank_to_none(report.get("summary")),
+                    raw_payload=report,
+                )
+            )
 
         for panel in exam.get("test") or []:
             test_ref = str(panel["test_ref_code"])
-            bundle.lab_panels.append(LabPanel(test_ref, str(panel.get("examination_ref_code") or exam_ref), patient_ref, blank_to_none(panel.get("action_code")), blank_to_none(panel.get("action_name")), panel))
+            bundle.lab_panels.append(
+                LabPanel(
+                    test_ref,
+                    str(panel.get("examination_ref_code") or exam_ref),
+                    patient_ref,
+                    blank_to_none(panel.get("action_code")),
+                    blank_to_none(panel.get("action_name")),
+                    panel,
+                )
+            )
             for item in panel.get("test_items") or []:
-                abnormal = detect_abnormal(item.get("results"), item.get("normal_value"))
-                bundle.lab_items.append(LabItem(
-                    test_item_ref_code=str(item["test_item_ref_code"]),
-                    test_ref_code=str(item.get("test_ref_code") or test_ref),
-                    examination_ref_code=str(panel.get("examination_ref_code") or exam_ref),
-                    patient_ref_code=patient_ref,
-                    date_of_examination=exam_date,
-                    action_code=blank_to_none(item.get("action_code")),
-                    action_name=blank_to_none(item.get("action_name")),
-                    results_raw=blank_to_none(item.get("results")),
-                    result_num=parse_number(item.get("results")),
-                    unit=blank_to_none(item.get("unit")),
-                    normal_value_raw=blank_to_none(item.get("normal_value")),
-                    abnormal_flag=abnormal.abnormal_flag,
-                    abnormal_direction=abnormal.abnormal_direction,
-                    abnormal_reason=abnormal.abnormal_reason,
-                    raw_payload=item,
-                ))
+                abnormal = detect_abnormal(
+                    item.get("results"), item.get("normal_value")
+                )
+                bundle.lab_items.append(
+                    LabItem(
+                        test_item_ref_code=str(item["test_item_ref_code"]),
+                        test_ref_code=str(item.get("test_ref_code") or test_ref),
+                        examination_ref_code=str(
+                            panel.get("examination_ref_code") or exam_ref
+                        ),
+                        patient_ref_code=patient_ref,
+                        date_of_examination=exam_date,
+                        action_code=blank_to_none(item.get("action_code")),
+                        action_name=blank_to_none(item.get("action_name")),
+                        results_raw=blank_to_none(item.get("results")),
+                        result_num=parse_number(item.get("results")),
+                        unit=blank_to_none(item.get("unit")),
+                        normal_value_raw=blank_to_none(item.get("normal_value")),
+                        abnormal_flag=abnormal.abnormal_flag,
+                        abnormal_direction=abnormal.abnormal_direction,
+                        abnormal_reason=abnormal.abnormal_reason,
+                        raw_payload=item,
+                    )
+                )
 
         for rx in exam.get("drugs") or []:
             drug_ref = str(rx["drug_ref_code"])
-            bundle.prescriptions.append(Prescription(drug_ref, str(rx.get("examination_ref_code") or exam_ref), patient_ref, blank_to_none(rx.get("notes")), rx))
+            bundle.prescriptions.append(
+                Prescription(
+                    drug_ref,
+                    str(rx.get("examination_ref_code") or exam_ref),
+                    patient_ref,
+                    blank_to_none(rx.get("notes")),
+                    rx,
+                )
+            )
             for item in rx.get("drug_items") or []:
-                bundle.drug_items.append(DrugItem(
-                    drug_item_ref_code=str(item["drug_item_ref_code"]),
-                    drug_ref_code=str(item.get("drug_ref_code") or drug_ref),
-                    examination_ref_code=str(rx.get("examination_ref_code") or exam_ref),
-                    patient_ref_code=patient_ref,
-                    unit_code=blank_to_none(item.get("unit_code")),
-                    unit_name=blank_to_none(item.get("unit_name")),
-                    supplies_code=blank_to_none(item.get("supplies_code")),
-                    supplies_name=blank_to_none(item.get("supplies_name")),
-                    quantity_raw=blank_to_none(item.get("quantity")),
-                    quantity_num=parse_quantity(item.get("quantity")),
-                    uses=blank_to_none(item.get("uses")),
-                    raw_payload=item,
-                ))
+                bundle.drug_items.append(
+                    DrugItem(
+                        drug_item_ref_code=str(item["drug_item_ref_code"]),
+                        drug_ref_code=str(item.get("drug_ref_code") or drug_ref),
+                        examination_ref_code=str(
+                            rx.get("examination_ref_code") or exam_ref
+                        ),
+                        patient_ref_code=patient_ref,
+                        unit_code=blank_to_none(item.get("unit_code")),
+                        unit_name=blank_to_none(item.get("unit_name")),
+                        supplies_code=blank_to_none(item.get("supplies_code")),
+                        supplies_name=blank_to_none(item.get("supplies_name")),
+                        quantity_raw=blank_to_none(item.get("quantity")),
+                        quantity_num=parse_quantity(item.get("quantity")),
+                        uses=blank_to_none(item.get("uses")),
+                        raw_payload=item,
+                    )
+                )
     return bundle

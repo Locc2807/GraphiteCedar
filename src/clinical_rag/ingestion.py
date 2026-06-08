@@ -11,7 +11,9 @@ from .parser import parse_clinical_json
 
 
 class IngestionService:
-    def __init__(self, postgres, embedder, qdrant, neo4j, *, tenant_id: str = "default"):
+    def __init__(
+        self, postgres, embedder, qdrant, neo4j, *, tenant_id: str = "default"
+    ):
         self.postgres = postgres
         self.embedder = embedder
         self.qdrant = qdrant
@@ -25,16 +27,29 @@ class IngestionService:
         parsed = None
         try:
             parsed = parse_clinical_json(file_bytes, filename)
-            patient_ref_code = parsed.examinations[0].patient_ref_code if parsed.examinations else None
-            self.postgres.save_raw_file(file_ref_code=file_ref_code, filename=filename, tenant_id=self.tenant_id, patient_ref_code=patient_ref_code, content_sha256=content_sha, raw_json=parsed.raw_json)
-            self.postgres.create_ingestion_run(ingestion_run_ref_code, file_ref_code, status="processing")
+            patient_ref_code = (
+                parsed.examinations[0].patient_ref_code if parsed.examinations else None
+            )
+            self.postgres.save_raw_file(
+                file_ref_code=file_ref_code,
+                filename=filename,
+                tenant_id=self.tenant_id,
+                patient_ref_code=patient_ref_code,
+                content_sha256=content_sha,
+                raw_json=parsed.raw_json,
+            )
+            self.postgres.create_ingestion_run(
+                ingestion_run_ref_code, file_ref_code, status="processing"
+            )
             bundle = normalize_bundle(parsed)
             self.postgres.upsert_normalized_bundle(bundle, file_ref_code)
             graph = build_graph_projection(bundle)
             self.neo4j.upsert_graph(graph)
             chunks = build_chunks(bundle)
             self.postgres.upsert_chunks(chunks)
-            embeddings = self.embedder.embed_texts([chunk.text_for_embedding for chunk in chunks])
+            embeddings = self.embedder.embed_texts(
+                [chunk.text_for_embedding for chunk in chunks]
+            )
             if chunks:
                 self.qdrant.ensure_collection(len(embeddings[0]))
                 self.qdrant.upsert_chunks(chunks, embeddings)
@@ -50,13 +65,35 @@ class IngestionService:
                 "neo4j_nodes": len(graph.nodes),
                 "neo4j_relationships": len(graph.relationships),
             }
-            self.postgres.update_ingestion_run(ingestion_run_ref_code, status="succeeded", counters=counters)
-            return {"file_ref_code": file_ref_code, "ingestion_run_ref_code": ingestion_run_ref_code, "patient_ref_code": patient_ref_code, "status": "succeeded", "counters": counters}
+            self.postgres.update_ingestion_run(
+                ingestion_run_ref_code, status="succeeded", counters=counters
+            )
+            return {
+                "file_ref_code": file_ref_code,
+                "ingestion_run_ref_code": ingestion_run_ref_code,
+                "patient_ref_code": patient_ref_code,
+                "status": "succeeded",
+                "counters": counters,
+            }
         except Exception as exc:
             if parsed is None:
-                self.postgres.save_raw_file(file_ref_code=file_ref_code, filename=filename, tenant_id=self.tenant_id, patient_ref_code=None, content_sha256=content_sha, raw_json=[])
-                self.postgres.create_ingestion_run(ingestion_run_ref_code, file_ref_code, status="processing")
-            self.postgres.update_ingestion_run(ingestion_run_ref_code, status="failed", error_message=str(exc), counters={})
+                self.postgres.save_raw_file(
+                    file_ref_code=file_ref_code,
+                    filename=filename,
+                    tenant_id=self.tenant_id,
+                    patient_ref_code=None,
+                    content_sha256=content_sha,
+                    raw_json=[],
+                )
+                self.postgres.create_ingestion_run(
+                    ingestion_run_ref_code, file_ref_code, status="processing"
+                )
+            self.postgres.update_ingestion_run(
+                ingestion_run_ref_code,
+                status="failed",
+                error_message=str(exc),
+                counters={},
+            )
             raise
 
     def ingest_directory(self, directory: str | Path) -> list[dict[str, Any]]:
