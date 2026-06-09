@@ -25,7 +25,17 @@ Tested with file: `DR180001474.json`
 
 ## Available Custom Components
 
-### Ingestion Components
+Components are organized into category folders under `langflow/custom_components/clinical_rag/`:
+- `ingestion/` — Ingestion pipeline components
+- `query/` — Query and retrieval components
+- `generation/` — Generation and synthesis components
+- `memory/` — Memory and personalization components
+- `rerank/` — Reranker components
+- `llm/` — LLM wrapper components
+
+> **Note:** The Langflow display category (e.g., `Clinical RAG / Ingestion`) remains unchanged for each component. Only the file organization has been restructured.
+
+### Ingestion Components (`ingestion/`)
 | Component | Category | Purpose |
 |-----------|----------|---------|
 | ClinicalJsonParser | Clinical RAG / Ingestion | Parse clinical JSON files |
@@ -38,7 +48,7 @@ Tested with file: `DR180001474.json`
 | BgeM3Embedder | Clinical RAG / Embedding | Generate embeddings using BGE-M3 |
 | QdrantClinicalChunksUpserter | Clinical RAG / Ingestion | Store chunks in Qdrant |
 
-### Query Components
+### Query Components (`query/`)
 | Component | Category | Purpose |
 |-----------|----------|---------|
 | PatientResolver | Clinical RAG / Query | Resolve patient reference |
@@ -49,23 +59,27 @@ Tested with file: `DR180001474.json`
 | ClinicalReranker | Clinical RAG / Query | Rerank results (NVIDIA Reranker) |
 | PromptSelector | Clinical RAG / Query | Select prompt template |
 
-### Generation Components
+### Generation Components (`generation/`)
 | Component | Category | Purpose |
 |-----------|----------|---------|
 | HyDEGenerator | Clinical RAG / Generation | Generate hypothetical documents |
 | AnswerSynthesizer | Clinical RAG / Generation | Generate final answer |
 
-### Memory Components
+### Memory Components (`memory/`)
 | Component | Category | Purpose |
 |-----------|----------|---------|
 | FactMemoryRetriever | Clinical RAG / Memory | Retrieve patient memory facts |
 | FactExtractor | Clinical RAG / Memory | Extract facts from conversations |
 | FactNodeUpserter | Clinical RAG / Memory | Store facts in Neo4j |
 
-### LLM Components
+### LLM Components (`llm/`)
 | Component | Category | Purpose |
 |-----------|----------|---------|
 | OpenAICompatibleChatModel | Clinical RAG / LLM | OpenAI-compatible chat model |
+
+### Rerank Components (`rerank/`)
+| Component | Category | Purpose |
+|-----------|----------|---------|
 | NvidiaRerankComponent | Clinical RAG / Rerank | NVIDIA Rerank API |
 
 ## Creating an Ingestion Flow
