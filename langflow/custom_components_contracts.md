@@ -27,7 +27,7 @@ Query:
 - QdrantHybridRetriever
 - HyDEGenerator
 - PostgresChunkFetcher
-- ClinicalReranker
+- NvidiaRerankComponent
 - PromptSelector
 - AnswerSynthesizer
 

@@ -22,58 +22,57 @@ import pytest
 # not installed in the test environment.
 # ---------------------------------------------------------------------------
 
-from langflow.custom_components.clinical_rag.ingestion.abnormal_detector import (  # noqa: E402
+from langflow.custom_components.ingestion.abnormal_detector import (  # noqa: E402
     AbnormalLabDetector,
 )
-from langflow.custom_components.clinical_rag.ingestion.chunk_builder import (  # noqa: E402
+from langflow.custom_components.ingestion.chunk_builder import (  # noqa: E402
     ClinicalChunkBuilder,
 )
-from langflow.custom_components.clinical_rag.ingestion.embedder import BgeM3Embedder  # noqa: E402
-from langflow.custom_components.clinical_rag.memory.fact_memory import (  # noqa: E402
+from langflow.custom_components.ingestion.embedder import BgeM3Embedder  # noqa: E402
+from langflow.custom_components.memory.fact_memory import (  # noqa: E402
     FactExtractor,
 )
-from langflow.custom_components.clinical_rag.memory.fact_upserter import (  # noqa: E402
+from langflow.custom_components.memory.fact_upserter import (  # noqa: E402
     FactNodeUpserter,
 )
-from langflow.custom_components.clinical_rag.generation.generation import (  # noqa: E402
+from langflow.custom_components.generation.generation import (  # noqa: E402
     AnswerSynthesizer,
     HyDEGenerator,
 )
-from langflow.custom_components.clinical_rag.query.reranker import (  # noqa: E402
-    ClinicalReranker,
+from langflow.custom_components.query.reranker import (  # noqa: E402
     PromptSelector,
 )
-from langflow.custom_components.clinical_rag.ingestion.ingestion_parser import (  # noqa: E402
+from langflow.custom_components.ingestion.ingestion_parser import (  # noqa: E402
     ClinicalJsonParser,
 )
-from langflow.custom_components.clinical_rag.ingestion.neo4j_graph import (  # noqa: E402
+from langflow.custom_components.ingestion.neo4j_graph import (  # noqa: E402
     Neo4jClinicalGraphUpserter,
 )
-from langflow.custom_components.clinical_rag.ingestion.normalizer import (  # noqa: E402
+from langflow.custom_components.ingestion.normalizer import (  # noqa: E402
     ClinicalNormalizer,
 )
-from langflow.custom_components.clinical_rag.ingestion.qdrant_upserter import (  # noqa: E402
+from langflow.custom_components.ingestion.qdrant_upserter import (  # noqa: E402
     QdrantClinicalChunksUpserter,
 )
-from langflow.custom_components.clinical_rag.query.query_router import (  # noqa: E402
+from langflow.custom_components.query.query_router import (  # noqa: E402
     ClinicalQueryRouter,
 )
-from langflow.custom_components.clinical_rag.query.retrievers import (  # noqa: E402
+from langflow.custom_components.query.retrievers import (  # noqa: E402
     Neo4jClinicalRetriever,
     PatientResolver,
     QdrantHybridRetriever,
 )
-from langflow.custom_components.clinical_rag.memory.retrievers import (  # noqa: E402
+from langflow.custom_components.memory.retrievers import (  # noqa: E402
     FactMemoryRetriever,
 )
-from langflow.custom_components.clinical_rag.ingestion.storage import (  # noqa: E402
+from langflow.custom_components.ingestion.storage import (  # noqa: E402
     PostgresChunkFetcher,
     PostgresClinicalUpserter,
     PostgresRawFileWriter,
 )
 
 try:
-    from langflow.custom_components.clinical_rag.generation.llm import (  # noqa: E402
+    from langflow.custom_components.generation.llm import (  # noqa: E402
         OpenAICompatibleChatModelComponent,
     )
 
@@ -104,7 +103,6 @@ THIN_COMPONENTS: list[tuple[type, str, str]] = [
     (Neo4jClinicalRetriever, "retrievers", "Clinical RAG / Query"),
     (QdrantHybridRetriever, "retrievers", "Clinical RAG / Query"),
     (PostgresChunkFetcher, "storage", "Clinical RAG / Query"),
-    (ClinicalReranker, "generation", "Clinical RAG / Query"),
     (PromptSelector, "generation", "Clinical RAG / Query"),
     # --- Memory ---
     (FactMemoryRetriever, "retrievers", "Clinical RAG / Memory"),
@@ -342,7 +340,6 @@ if _HAVE_YAML:
         "Neo4jClinicalRetriever": Neo4jClinicalRetriever,
         "QdrantHybridRetriever": QdrantHybridRetriever,
         "PostgresChunkFetcher": PostgresChunkFetcher,
-        "ClinicalReranker": ClinicalReranker,
         "PromptSelector": PromptSelector,
         "AnswerSynthesizer": AnswerSynthesizer,
         "FactMemoryRetriever": FactMemoryRetriever,

@@ -149,16 +149,6 @@ components:
     responsibility: fetch full text_for_llm and metadata from PostgreSQL
     forbidden: no reranking
 
-  ClinicalReranker:
-    category: Clinical RAG / Query
-    input:
-      query: string
-      chunks: list[ClinicalChunk]
-    output:
-      ranked_chunks: list[RankedClinicalChunk]
-    responsibility: rerank full PostgreSQL chunk text by relevance
-    forbidden: no answer generation
-
   FactMemoryRetriever:
     category: Clinical RAG / Memory
     input:

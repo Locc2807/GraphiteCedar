@@ -291,7 +291,7 @@ docker compose exec -T neo4j cypher-shell -u neo4j -p password < schemas/neo4j_c
 | Neo4jClinicalRetriever | route_plan | graph_results | Neo4j retrieval |
 | QdrantHybridRetriever | query_text, hyde_text, route_plan | candidates | Qdrant retrieval |
 | PostgresChunkFetcher | chunk_ref_codes | chunks | Fetch chunks |
-| ClinicalReranker | query, chunks | ranked_chunks | Rerank results |
+| NvidiaRerankComponent | query, chunks | ranked_chunks | Rerank results |
 | PromptSelector | route_plan | prompt_template_name, prompt_inputs | Select prompt |
 | AnswerSynthesizer | user_query, route_plan, graph_results, ranked_chunks, memory_facts, prompt_template_name | answer, citations | Generate answer |
 

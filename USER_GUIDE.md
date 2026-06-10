@@ -56,7 +56,7 @@ Components are organized into category folders under `langflow/custom_components
 | Neo4jClinicalRetriever | Clinical RAG / Query | Retrieve from Neo4j graph |
 | QdrantHybridRetriever | Clinical RAG / Query | Retrieve from Qdrant vectors |
 | PostgresChunkFetcher | Clinical RAG / Query | Fetch full chunks from PostgreSQL |
-| ClinicalReranker | Clinical RAG / Query | Rerank results (NVIDIA Reranker) |
+| NvidiaRerankComponent | Clinical RAG / Rerank | Rerank results (NVIDIA Reranker) |
 | PromptSelector | Clinical RAG / Query | Select prompt template |
 
 ### Generation Components (`generation/`)
@@ -157,7 +157,7 @@ curl -X POST http://localhost:8000/api/v1/clinical-files/upload \
 ```
 PatientResolver → ClinicalQueryRouter
   → [Neo4jClinicalRetriever | QdrantHybridRetriever]
-  → PostgresChunkFetcher → ClinicalReranker
+  → PostgresChunkFetcher → NvidiaRerankComponent
   → PromptSelector → AnswerSynthesizer
 ```
 
@@ -182,9 +182,9 @@ PatientResolver → ClinicalQueryRouter
 
 5. **PostgresChunkFetcher**
    - Inputs: `chunk_ref_codes` (Data)
-   - Connect to: ClinicalReranker
+   - Connect to: NvidiaRerankComponent
 
-6. **ClinicalReranker** (NVIDIA Reranker)
+6. **NvidiaRerankComponent** (NVIDIA Reranker)
    - Inputs: `query` (String), `chunks` (Data)
    - Configure: `api_key` (NVIDIA API Key), `base_url`, `model`
    - Connect to: AnswerSynthesizer
@@ -326,7 +326,7 @@ ClinicalQueryRouter (Route)
     ↓
 PostgresChunkFetcher (Fetch)
     ↓
-ClinicalReranker (Rerank)
+NvidiaRerankComponent (Rerank)
     ↓
 AnswerSynthesizer (Answer)
 ```
