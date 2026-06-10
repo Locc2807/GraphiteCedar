@@ -155,11 +155,11 @@ def test_langflow_contracts_are_grouped_by_mental_model_and_importable():
     assert contracts["ClinicalQueryRouter"]["category"] == "Clinical RAG / Query"
     assert contracts["FactExtractor"]["category"] == "Clinical RAG / Memory"
 
-    from langflow.custom_components.clinical_rag.ingestion_parser import (
+    from langflow.custom_components.clinical_rag.ingestion.ingestion_parser import (
         ClinicalJsonParser,
     )
-    from langflow.custom_components.clinical_rag.query_router import ClinicalQueryRouter
-    from langflow.custom_components.clinical_rag.fact_memory import FactExtractor
+    from langflow.custom_components.clinical_rag.query.query_router import ClinicalQueryRouter
+    from langflow.custom_components.clinical_rag.memory.fact_memory import FactExtractor
 
     assert ClinicalJsonParser().display_name == "ClinicalJsonParser"
     assert ClinicalQueryRouter().display_name == "ClinicalQueryRouter"

@@ -22,54 +22,58 @@ import pytest
 # not installed in the test environment.
 # ---------------------------------------------------------------------------
 
-from langflow.custom_components.clinical_rag.abnormal_detector import (  # noqa: E402
+from langflow.custom_components.clinical_rag.ingestion.abnormal_detector import (  # noqa: E402
     AbnormalLabDetector,
 )
-from langflow.custom_components.clinical_rag.chunk_builder import (  # noqa: E402
+from langflow.custom_components.clinical_rag.ingestion.chunk_builder import (  # noqa: E402
     ClinicalChunkBuilder,
 )
-from langflow.custom_components.clinical_rag.embedder import BgeM3Embedder  # noqa: E402
-from langflow.custom_components.clinical_rag.fact_memory import (  # noqa: E402
+from langflow.custom_components.clinical_rag.ingestion.embedder import BgeM3Embedder  # noqa: E402
+from langflow.custom_components.clinical_rag.memory.fact_memory import (  # noqa: E402
     FactExtractor,
 )
-from langflow.custom_components.clinical_rag.fact_upserter import (  # noqa: E402
+from langflow.custom_components.clinical_rag.memory.fact_upserter import (  # noqa: E402
     FactNodeUpserter,
 )
-from langflow.custom_components.clinical_rag.generation import (  # noqa: E402
+from langflow.custom_components.clinical_rag.generation.generation import (  # noqa: E402
     AnswerSynthesizer,
-    ClinicalReranker,
     HyDEGenerator,
+)
+from langflow.custom_components.clinical_rag.query.reranker import (  # noqa: E402
+    ClinicalReranker,
     PromptSelector,
 )
-from langflow.custom_components.clinical_rag.ingestion_parser import (  # noqa: E402
+from langflow.custom_components.clinical_rag.ingestion.ingestion_parser import (  # noqa: E402
     ClinicalJsonParser,
 )
-from langflow.custom_components.clinical_rag.neo4j_graph import (  # noqa: E402
+from langflow.custom_components.clinical_rag.ingestion.neo4j_graph import (  # noqa: E402
     Neo4jClinicalGraphUpserter,
 )
-from langflow.custom_components.clinical_rag.normalizer import (  # noqa: E402
+from langflow.custom_components.clinical_rag.ingestion.normalizer import (  # noqa: E402
     ClinicalNormalizer,
 )
-from langflow.custom_components.clinical_rag.qdrant_upserter import (  # noqa: E402
+from langflow.custom_components.clinical_rag.ingestion.qdrant_upserter import (  # noqa: E402
     QdrantClinicalChunksUpserter,
 )
-from langflow.custom_components.clinical_rag.query_router import (  # noqa: E402
+from langflow.custom_components.clinical_rag.query.query_router import (  # noqa: E402
     ClinicalQueryRouter,
 )
-from langflow.custom_components.clinical_rag.retrievers import (  # noqa: E402
-    FactMemoryRetriever,
+from langflow.custom_components.clinical_rag.query.retrievers import (  # noqa: E402
     Neo4jClinicalRetriever,
     PatientResolver,
     QdrantHybridRetriever,
 )
-from langflow.custom_components.clinical_rag.storage import (  # noqa: E402
+from langflow.custom_components.clinical_rag.memory.retrievers import (  # noqa: E402
+    FactMemoryRetriever,
+)
+from langflow.custom_components.clinical_rag.ingestion.storage import (  # noqa: E402
     PostgresChunkFetcher,
     PostgresClinicalUpserter,
     PostgresRawFileWriter,
 )
 
 try:
-    from langflow.custom_components.clinical_rag.llm import (  # noqa: E402
+    from langflow.custom_components.clinical_rag.generation.llm import (  # noqa: E402
         OpenAICompatibleChatModelComponent,
     )
 
