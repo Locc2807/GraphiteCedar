@@ -3,7 +3,10 @@ from __future__ import annotations
 from clinical_rag.config import get_settings
 from clinical_rag.postgres_repo import PostgresRepository
 
-from ..base import Output, StrInput, ThinComponent
+try:
+    from ..base import Output, StrInput, ThinComponent
+except ImportError:
+    from base import Output, StrInput, ThinComponent
 
 
 class FactMemoryRetriever(ThinComponent):

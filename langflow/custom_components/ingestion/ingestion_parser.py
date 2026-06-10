@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from clinical_rag.parser import parse_clinical_json
 
-from ..base import DataInput, Output, StrInput, ThinComponent
+try:
+    from ..base import DataInput, Output, StrInput, ThinComponent
+except ImportError:
+    from base import DataInput, Output, StrInput, ThinComponent
 
 
 class ClinicalJsonParser(ThinComponent):

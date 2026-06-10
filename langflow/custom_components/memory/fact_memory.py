@@ -6,7 +6,10 @@ from clinical_rag.clients import OpenAILLMClient
 from clinical_rag.config import get_settings
 from clinical_rag.facts import fact_candidates_from_llm_json
 
-from ..base import DataInput, Output, StrInput, ThinComponent
+try:
+    from ..base import DataInput, Output, StrInput, ThinComponent
+except ImportError:
+    from base import DataInput, Output, StrInput, ThinComponent
 
 
 class FactExtractor(ThinComponent):

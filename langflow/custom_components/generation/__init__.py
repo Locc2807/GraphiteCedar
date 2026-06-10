@@ -1,4 +1,8 @@
 """Clinical RAG generation components."""
 
 from .generation import AnswerSynthesizer, HyDEGenerator
-from ..query.reranker import PromptSelector
+
+try:
+    from ..query.reranker import PromptSelector
+except ImportError:
+    from query.reranker import PromptSelector

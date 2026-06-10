@@ -4,7 +4,10 @@ from clinical_rag.clients import Neo4jClient
 from clinical_rag.config import get_settings
 from clinical_rag.postgres_repo import PostgresRepository
 
-from ..base import DataInput, Output, ThinComponent
+try:
+    from ..base import DataInput, Output, ThinComponent
+except ImportError:
+    from base import DataInput, Output, ThinComponent
 
 
 class FactNodeUpserter(ThinComponent):

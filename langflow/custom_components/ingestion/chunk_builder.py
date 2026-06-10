@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from clinical_rag.chunks import build_chunks
 
-from ..base import DataInput, Output, ThinComponent
+try:
+    from ..base import DataInput, Output, ThinComponent
+except ImportError:
+    from base import DataInput, Output, ThinComponent
 
 
 class ClinicalChunkBuilder(ThinComponent):

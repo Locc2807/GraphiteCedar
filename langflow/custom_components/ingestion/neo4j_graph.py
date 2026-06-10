@@ -4,7 +4,10 @@ from clinical_rag.config import get_settings
 from clinical_rag.neo4j_mapper import build_graph_projection
 from clinical_rag.clients import Neo4jClient
 
-from ..base import DataInput, Output, ThinComponent
+try:
+    from ..base import DataInput, Output, ThinComponent
+except ImportError:
+    from base import DataInput, Output, ThinComponent
 
 
 class Neo4jClinicalGraphUpserter(ThinComponent):

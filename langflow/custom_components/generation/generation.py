@@ -6,7 +6,10 @@ from clinical_rag.clients import OpenAILLMClient
 from clinical_rag.config import get_settings
 from clinical_rag.prompting import synthesize_answer_sections
 
-from ..base import DataInput, Output, StrInput, ThinComponent
+try:
+    from ..base import DataInput, Output, StrInput, ThinComponent
+except ImportError:
+    from base import DataInput, Output, StrInput, ThinComponent
 
 
 class HyDEGenerator(ThinComponent):

@@ -3,7 +3,10 @@ from __future__ import annotations
 from clinical_rag.clients import OpenAIEmbeddingClient
 from clinical_rag.config import get_settings
 
-from ..base import DataInput, Output, StrInput, ThinComponent
+try:
+    from ..base import DataInput, Output, StrInput, ThinComponent
+except ImportError:
+    from base import DataInput, Output, StrInput, ThinComponent
 
 
 class BgeM3Embedder(ThinComponent):

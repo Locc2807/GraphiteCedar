@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from clinical_rag.abnormal import detect_abnormal
 
-from ..base import DataInput, Output, ThinComponent
+try:
+    from ..base import DataInput, Output, ThinComponent
+except ImportError:
+    from base import DataInput, Output, ThinComponent
 
 
 class AbnormalLabDetector(ThinComponent):

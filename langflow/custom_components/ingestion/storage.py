@@ -6,7 +6,10 @@ import json
 from clinical_rag.config import get_settings
 from clinical_rag.postgres_repo import PostgresRepository
 
-from ..base import DataInput, Output, StrInput, ThinComponent
+try:
+    from ..base import DataInput, Output, StrInput, ThinComponent
+except ImportError:
+    from base import DataInput, Output, StrInput, ThinComponent
 
 
 class PostgresRawFileWriter(ThinComponent):
