@@ -1,0 +1,279 @@
+"""Memory manager: PostgreSQL-backed personalization memory CRUD."""
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import psycopg
+
+from config.clients import LLMClient
+from config.models import MemoryEntry
+
+logger = logging.getLogger(__name__)
+
+# Map memory_type -> (table, id_column)
+_TABLE_MAP: dict[str, tuple[str, str]] = {
+    "profile": ("memory_profile", "memory_profile_id"),
+    "clinical": ("memory_clinical", "memory_clinical_id"),
+}
+
+_EXTRACT_SYSTEM_PROMPT = """You are a memory extractor for a Vietnamese healthcare RAG system.
+Given a user query and the assistant's answer, extract durable personalization facts about the patient.
+Return STRICT JSON only (no markdown, no prose):
+
+{
+  "facts": [
+    {"memory_key": "<short stable key>", "memory_value": "<value>", "memory_type": "<profile|clinical>", "confidence": <float 0..1>}
+  ]
+}
+
+Rules:
+- Extract only durable facts (preferences, allergies, chronic conditions, family history, lifestyle).
+- Do NOT extract transient clinical values (today's lab result, today's dose).
+- memory_type must be "profile" or "clinical".
+- If no durable facts are present, return {"facts": []}.
+- Output JSON only."""
+
+
+class MemoryManager:
+    """Single tool with multiple operations over the memory_profile / memory_clinical tables."""
+
+    def __init__(self, postgres_dsn: str, *, connect_timeout: float = 30.0):
+        self.postgres_dsn = postgres_dsn
+        self.connect_timeout = connect_timeout
+
+    # ------------------------------------------------------------------
+    # Read operations
+    # ------------------------------------------------------------------
+
+    def get_memory(
+        self,
+        patient_ref_code: str,
+        memory_type: str | None = None,
+    ) -> list[MemoryEntry]:
+        """Get active memories for a patient, optionally filtered by type."""
+        entries: list[MemoryEntry] = []
+        tables = self._tables_for(memory_type)
+        for table, _id_col in tables:
+            rows = self._query_table(table, patient_ref_code, keyword=None)
+            entries.extend(self._rows_to_entries(rows, self._type_for_table(table)))
+        return entries
+
+    def search_memory(
+        self,
+        patient_ref_code: str,
+        query: str,
+        memory_type: str | None = None,
+    ) -> list[MemoryEntry]:
+        """Search memories by keyword in memory_key or memory_value (ILIKE)."""
+        entries: list[MemoryEntry] = []
+        tables = self._tables_for(memory_type)
+        for table, _id_col in tables:
+            rows = self._query_table(table, patient_ref_code, keyword=query)
+            entries.extend(self._rows_to_entries(rows, self._type_for_table(table)))
+        return entries
+
+    # ------------------------------------------------------------------
+    # Write operations
+    # ------------------------------------------------------------------
+
+    def add_memory(
+        self,
+        patient_ref_code: str,
+        key: str,
+        value: str,
+        memory_type: str,
+        confidence: float = 1.0,
+    ) -> bool:
+        """Add or update a memory entry (upsert on patient_ref_code + memory_key)."""
+        table, _id_col = self._resolve_table(memory_type)
+        sql = f"""
+            INSERT INTO {table} (patient_ref_code, memory_key, memory_value, confidence, is_active)
+            VALUES (%s, %s, %s, %s, true)
+            ON CONFLICT (patient_ref_code, memory_key) DO UPDATE
+              SET memory_value = EXCLUDED.memory_value,
+                  confidence = EXCLUDED.confidence,
+                  is_active = true,
+                  updated_at = now()
+        """
+        return self._execute(sql, (patient_ref_code, key, value, confidence))
+
+    def update_memory(
+        self,
+        patient_ref_code: str,
+        key: str,
+        value: str,
+        memory_type: str,
+    ) -> bool:
+        """Update an existing memory entry's value."""
+        table, _id_col = self._resolve_table(memory_type)
+        sql = f"""
+            UPDATE {table}
+            SET memory_value = %s, updated_at = now()
+            WHERE patient_ref_code = %s AND memory_key = %s
+        """
+        return self._execute(sql, (value, patient_ref_code, key))
+
+    def delete_memory(
+        self,
+        patient_ref_code: str,
+        key: str,
+        memory_type: str,
+    ) -> bool:
+        """Soft-delete a memory entry (set is_active=false)."""
+        table, _id_col = self._resolve_table(memory_type)
+        sql = f"""
+            UPDATE {table}
+            SET is_active = false, updated_at = now()
+            WHERE patient_ref_code = %s AND memory_key = %s
+        """
+        return self._execute(sql, (patient_ref_code, key))
+
+    # ------------------------------------------------------------------
+    # Extraction
+    # ------------------------------------------------------------------
+
+    def extract_and_store(
+        self,
+        patient_ref_code: str,
+        query: str,
+        answer: str,
+        llm: LLMClient,
+    ) -> list[MemoryEntry]:
+        """Use LLM to extract personalization facts from query+answer, then store them."""
+        user_prompt = (
+            f"Patient ref code: {patient_ref_code}\n"
+            f"User query: {query}\n"
+            f"Assistant answer: {answer}\n\n"
+            "Return the facts JSON now."
+        )
+        try:
+            data = llm.complete_json(_EXTRACT_SYSTEM_PROMPT, user_prompt)
+        except Exception as exc:
+            logger.warning("Memory extraction LLM call failed: %s", exc)
+            return []
+
+        facts = data.get("facts", []) or []
+        stored: list[MemoryEntry] = []
+        for fact in facts:
+            key = fact.get("memory_key")
+            value = fact.get("memory_value")
+            mtype = fact.get("memory_type", "profile")
+            confidence = float(fact.get("confidence", 1.0))
+            if not key or not value:
+                continue
+            if mtype not in _TABLE_MAP:
+                mtype = "profile"
+            if self.add_memory(patient_ref_code, str(key), str(value), mtype, confidence):
+                stored.append(
+                    MemoryEntry(
+                        memory_key=str(key),
+                        memory_value=str(value),
+                        memory_type=mtype,
+                        confidence=confidence,
+                        is_active=True,
+                    )
+                )
+        return stored
+
+    # ------------------------------------------------------------------
+    # Internals
+    # ------------------------------------------------------------------
+
+    def _tables_for(self, memory_type: str | None) -> list[tuple[str, str]]:
+        if memory_type is None:
+            return list(_TABLE_MAP.values())
+        if memory_type not in _TABLE_MAP:
+            raise ValueError(f"Unknown memory_type: {memory_type}")
+        return [_TABLE_MAP[memory_type]]
+
+    def _resolve_table(self, memory_type: str) -> tuple[str, str]:
+        if memory_type not in _TABLE_MAP:
+            raise ValueError(f"Unknown memory_type: {memory_type}")
+        return _TABLE_MAP[memory_type]
+
+    def _type_for_table(self, table: str) -> str:
+        for mtype, (tbl, _id) in _TABLE_MAP.items():
+            if tbl == table:
+                return mtype
+        return "profile"
+
+    def _query_table(
+        self,
+        table: str,
+        patient_ref_code: str,
+        keyword: str | None,
+    ) -> list[dict[str, Any]]:
+        if keyword:
+            sql = (
+                f"SELECT memory_key, memory_value, confidence, is_active "
+                f"FROM {table} "
+                f"WHERE patient_ref_code = %s AND is_active = true "
+                f"AND (memory_key ILIKE %s OR memory_value ILIKE %s)"
+            )
+            params: tuple[Any, ...] = (patient_ref_code, f"%{keyword}%", f"%{keyword}%")
+        else:
+            sql = (
+                f"SELECT memory_key, memory_value, confidence, is_active "
+                f"FROM {table} "
+                f"WHERE patient_ref_code = %s AND is_active = true"
+            )
+            params = (patient_ref_code,)
+        with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                cols = [col.name for col in cur.description]
+                return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
+
+    def _rows_to_entries(self, rows: list[dict[str, Any]], memory_type: str) -> list[MemoryEntry]:
+        return [
+            MemoryEntry(
+                memory_key=row.get("memory_key", ""),
+                memory_value=row.get("memory_value", ""),
+                memory_type=memory_type,
+                confidence=float(row.get("confidence", 1.0)),
+                is_active=bool(row.get("is_active", True)),
+            )
+            for row in rows
+        ]
+
+    def _execute(self, sql: str, params: tuple[Any, ...]) -> bool:
+        try:
+            with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(sql, params)
+                conn.commit()
+            return True
+        except Exception as exc:
+            logger.warning("Memory write failed: %s", exc)
+            return False
+
+    def save_chat_message(
+        self,
+        session_ref_code: str,
+        patient_ref_code: str | None,
+        role: str,
+        content: str,
+    ) -> str:
+        """Save a chat message to PostgreSQL and return the message ref code."""
+        import hashlib
+
+        message_ref = f"MSG:{hashlib.sha256((session_ref_code + role + content).encode()).hexdigest()[:16]}"
+        try:
+            with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO chat_sessions (session_ref_code, patient_ref_code) "
+                        "VALUES (%s, %s) ON CONFLICT (session_ref_code) DO NOTHING",
+                        (session_ref_code, patient_ref_code),
+                    )
+                    cur.execute(
+                        "INSERT INTO chat_messages (message_ref_code, session_ref_code, patient_ref_code, role, content) "
+                        "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (message_ref_code) DO NOTHING",
+                        (message_ref, session_ref_code, patient_ref_code, role, content),
+                    )
+                conn.commit()
+            return message_ref
+        except Exception as exc:
+            logger.warning("Failed to save chat message: %s", exc)
+            return message_ref
