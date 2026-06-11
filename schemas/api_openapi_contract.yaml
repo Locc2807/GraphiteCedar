@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: Clinical Graph RAG API Contract
+  version: 0.1.0
+paths:
+  /api/v1/clinical-files/upload:
+    post:
+      summary: Upload a clinical JSON file and enqueue ingestion
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                tenant_id:
+                  type: string
+                  default: default
+      responses:
+        '202':
+          description: File accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [file_ref_code, ingestion_run_ref_code, status]
+                properties:
+                  file_ref_code: {type: string}
+                  ingestion_run_ref_code: {type: string}
+                  patient_ref_code: {type: [string, 'null']}
+                  status: {type: string, enum: [queued, processing, succeeded, failed]}
+  /api/v1/ingestion-runs/{ingestion_run_ref_code}:
+    get:
+      summary: Get ingestion status
+      parameters:
+        - name: ingestion_run_ref_code
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Status
+  /api/v1/chat/query:
+    post:
+      summary: Query patient-specific clinical RAG
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: {type: string}
+                patient_ref_code: {type: [string, 'null']}
+                session_ref_code: {type: [string, 'null']}
+      responses:
+        '200':
+          description: Answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer, route_plan, evidence]
+                properties:
+                  answer: {type: string}
+                  route_plan: {type: object}
+                  evidence: {type: array}

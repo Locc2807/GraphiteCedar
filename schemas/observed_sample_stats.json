@@ -1,0 +1,10 @@
+{
+  "uploaded_sample_files": 11,
+  "observed_encounters": 56,
+  "observed_image_reports": 56,
+  "observed_lab_panels": 87,
+  "observed_lab_items": 276,
+  "observed_prescriptions": 44,
+  "observed_drug_items": 80,
+  "note": "Counts computed from uploaded JSON sample files in this conversation."
+}
