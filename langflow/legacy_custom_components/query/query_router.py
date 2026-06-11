@@ -1,4 +1,4 @@
-from clinical_rag.router import route_query
+from clinical_rag.retrieval.router import route_query
 from lfx.custom import Component
 from lfx.io import DataInput, Output, StrInput
 from lfx.schema import Data

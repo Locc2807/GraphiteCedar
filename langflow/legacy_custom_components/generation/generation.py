@@ -1,5 +1,5 @@
-from clinical_rag.clients import OpenAILLMClient
-from clinical_rag.config import get_settings
+from config.clients import OpenAILLMClient
+from config.config import get_settings
 from clinical_rag.prompting import synthesize_answer_sections
 from lfx.custom import Component
 from lfx.io import DataInput, Output, StrInput

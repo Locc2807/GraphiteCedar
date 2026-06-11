@@ -1,4 +1,4 @@
-from clinical_rag.parser import parse_clinical_json
+from parsing.parser import parse_clinical_json
 from lfx.custom import Component
 from lfx.io import DataInput, Output, StrInput
 from lfx.schema import Data

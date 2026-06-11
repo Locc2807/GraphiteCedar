@@ -33,10 +33,9 @@
     "examination_ref_code",
     "is_abnormal"
   ],
-  "forbidden_payload_fields_by_default": [
-    "full_text",
-    "text_for_llm",
-    "raw_json",
+"forbidden_payload_fields_by_default": [
+        "full_text",
+        "raw_json",
     "diagnose_raw",
     "summary_raw",
     "lab_values_full",

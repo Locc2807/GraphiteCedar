@@ -1,6 +1,6 @@
-from clinical_rag.clients import Neo4jClient
-from clinical_rag.postgres_repo import PostgresRepository
-from clinical_rag.config import get_settings
+from config.clients import Neo4jClient
+from ingestion.postgres_repo import PostgresRepository
+from config.config import get_settings
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data

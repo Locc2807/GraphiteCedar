@@ -40,7 +40,7 @@ class OpenAICompatibleChatModelComponent(LCModelComponent):
             display_name="API Base URL",
             advanced=False,
             info="The base URL of the OpenAI-compatible API, usually ending with /v1.",
-            value="http://host.docker.internal:20218/v1",
+            value="http://host.docker.internal:20128/v1",
         ),
         SecretStrInput(
             name="api_key",
@@ -82,8 +82,8 @@ class OpenAICompatibleChatModelComponent(LCModelComponent):
 
     def build_model(self) -> LanguageModel:  # type: ignore[type-var]
         parameters: dict[str, object] = {
-            "model": self.model_name,
-            "base_url": self.api_base or "http://localhost:8000/v1",
+            "model": self.model_name or "langflow",
+            "base_url": self.api_base or "http://host.docker.internal:20128/v1",
             "temperature": self.temperature if self.temperature is not None else 0.1,
         }
 

@@ -1,5 +1,5 @@
-from clinical_rag.postgres_repo import PostgresRepository
-from clinical_rag.config import get_settings
+from ingestion.postgres_repo import PostgresRepository
+from config.config import get_settings
 from lfx.custom import Component
 from lfx.io import Output, StrInput
 from lfx.schema import Data

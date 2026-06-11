@@ -1,4 +1,4 @@
-from clinical_rag.chunks import build_chunks
+from ingestion.chunks import build_chunks
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data

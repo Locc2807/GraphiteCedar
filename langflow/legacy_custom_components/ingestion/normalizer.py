@@ -1,4 +1,4 @@
-from clinical_rag.normalizer import normalize_bundle
+from parsing.normalizer import normalize_bundle
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data

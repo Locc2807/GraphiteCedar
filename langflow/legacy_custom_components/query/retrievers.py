@@ -1,5 +1,5 @@
-from clinical_rag.clients import Neo4jClient, QdrantClient, EmbeddingClient
-from clinical_rag.config import get_settings
+from config.clients import Neo4jClient, QdrantClient, EmbeddingClient
+from config.config import get_settings
 from lfx.custom import Component
 from lfx.io import DataInput, Output, StrInput
 from lfx.schema import Data

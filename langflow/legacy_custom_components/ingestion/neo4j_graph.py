@@ -1,6 +1,6 @@
-from clinical_rag.neo4j_mapper import build_graph_projection
-from clinical_rag.clients import Neo4jClient
-from clinical_rag.config import get_settings
+from ingestion.neo4j_mapper import build_graph_projection
+from config.clients import Neo4jClient
+from config.config import get_settings
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data

@@ -13,7 +13,6 @@ common_required_fields:
   date: nullable yyyy-mm-dd
   is_abnormal: boolean
   text_for_embedding: stored in PostgreSQL only
-  text_for_llm: stored in PostgreSQL only
 
 qdrant_payload_only:
   - tenant_id
@@ -58,7 +57,7 @@ chunk_types:
     parent_ref_code: examination_ref_code
     output_function: represent a whole lab panel with all contained test items
     is_abnormal: true if any child lab item abnormal_flag is true
-    forbidden: must not discard units or normal ranges in PostgreSQL text_for_llm
+    forbidden: must not discard units or normal ranges in PostgreSQL text_for_embedding
 
   lab_item_abnormal:
     source_ref_type: test_item

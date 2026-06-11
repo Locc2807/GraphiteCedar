@@ -1,6 +1,6 @@
-from clinical_rag.clients import OpenAILLMClient
-from clinical_rag.config import get_settings
-from clinical_rag.facts import extract_fact_candidates
+from config.clients import OpenAILLMClient
+from config.config import get_settings
+from retrieval.facts import extract_fact_candidates
 from lfx.custom import Component
 from lfx.io import DataInput, Output, StrInput
 from lfx.schema import Data
