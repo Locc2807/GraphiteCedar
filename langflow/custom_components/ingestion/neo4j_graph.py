@@ -5,12 +5,20 @@ from clinical_rag.neo4j_mapper import build_graph_projection
 from clinical_rag.clients import Neo4jClient
 
 try:
-    from ..base import DataInput, Output, ThinComponent
-except ImportError:
-    from base import DataInput, Output, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
 
 
-class Neo4jClinicalGraphUpserter(ThinComponent):
+class Neo4jClinicalGraphUpserter(Component):
     display_name = "Neo4j Clinical Graph Upserter"
     name = "Neo4jClinicalGraphUpserter"
     description = "Project normalized entities into Neo4j graph with MERGE semantics."

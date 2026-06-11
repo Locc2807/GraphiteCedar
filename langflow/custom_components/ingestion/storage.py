@@ -7,12 +7,21 @@ from clinical_rag.config import get_settings
 from clinical_rag.postgres_repo import PostgresRepository
 
 try:
-    from ..base import DataInput, Output, StrInput, ThinComponent
-except ImportError:
-    from base import DataInput, Output, StrInput, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output, StrInput
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
+    StrInput = _Stub
 
 
-class PostgresRawFileWriter(ThinComponent):
+class PostgresRawFileWriter(Component):
     display_name = "Postgres Raw File Writer"
     name = "PostgresRawFileWriter"
     description = "Store raw JSON and initialize ingestion run."
@@ -64,7 +73,7 @@ class PostgresRawFileWriter(ThinComponent):
         }
 
 
-class PostgresClinicalUpserter(ThinComponent):
+class PostgresClinicalUpserter(Component):
     display_name = "Postgres Clinical Upserter"
     name = "PostgresClinicalUpserter"
     description = "Upsert patients, examinations, image_reports, lab_panels, lab_items, prescriptions, drug_items."
@@ -100,7 +109,7 @@ class PostgresClinicalUpserter(ThinComponent):
         }
 
 
-class PostgresChunkFetcher(ThinComponent):
+class PostgresChunkFetcher(Component):
     display_name = "Postgres Chunk Fetcher"
     name = "PostgresChunkFetcher"
     description = "Fetch full text_for_llm and metadata from PostgreSQL."

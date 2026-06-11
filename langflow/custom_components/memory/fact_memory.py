@@ -7,12 +7,21 @@ from clinical_rag.config import get_settings
 from clinical_rag.facts import fact_candidates_from_llm_json
 
 try:
-    from ..base import DataInput, Output, StrInput, ThinComponent
-except ImportError:
-    from base import DataInput, Output, StrInput, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output, StrInput
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
+    StrInput = _Stub
 
 
-class FactExtractor(ThinComponent):
+class FactExtractor(Component):
     display_name = "FactExtractor"
     name = "FactExtractor"
     description = "Extract only explicit stable personalization facts from chat."

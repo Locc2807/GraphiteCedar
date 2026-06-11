@@ -3,12 +3,21 @@ from __future__ import annotations
 from clinical_rag.router import route_query
 
 try:
-    from ..base import DataInput, Output, StrInput, ThinComponent
-except ImportError:
-    from base import DataInput, Output, StrInput, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output, StrInput
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
+    StrInput = _Stub
 
 
-class ClinicalQueryRouter(ThinComponent):
+class ClinicalQueryRouter(Component):
     display_name = "ClinicalQueryRouter"
     name = "ClinicalQueryRouter"
     description = "Output strict JSON route plan."

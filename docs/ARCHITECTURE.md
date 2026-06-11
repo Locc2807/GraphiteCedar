@@ -1368,13 +1368,13 @@ When enabled, the API calls `LangflowClient.run_flow(flow_id, payload)` instead 
 
 ### Health & Readiness
 
-#### `GET /healthz`
+#### `GET /health`
 
 Liveness check.
 
 **Response:** `{"status": "ok"}`
 
-#### `GET /readyz`
+#### `GET /ready`
 
 Readiness check — verifies PostgreSQL, Qdrant, and Neo4j connections.
 

@@ -3,12 +3,20 @@ from __future__ import annotations
 from clinical_rag.abnormal import detect_abnormal
 
 try:
-    from ..base import DataInput, Output, ThinComponent
-except ImportError:
-    from base import DataInput, Output, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
 
 
-class AbnormalLabDetector(ThinComponent):
+class AbnormalLabDetector(Component):
     display_name = "Abnormal Lab Detector"
     name = "AbnormalLabDetector"
     description = "Set abnormal_flag, abnormal_direction, abnormal_reason on lab items when parseable."

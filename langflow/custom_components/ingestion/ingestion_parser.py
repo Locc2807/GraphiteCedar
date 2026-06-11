@@ -3,12 +3,21 @@ from __future__ import annotations
 from clinical_rag.parser import parse_clinical_json
 
 try:
-    from ..base import DataInput, Output, StrInput, ThinComponent
-except ImportError:
-    from base import DataInput, Output, StrInput, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output, StrInput
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
+    StrInput = _Stub
 
 
-class ClinicalJsonParser(ThinComponent):
+class ClinicalJsonParser(Component):
     display_name = "ClinicalJsonParser"
     name = "ClinicalJsonParser"
     description = (

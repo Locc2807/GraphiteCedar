@@ -4,12 +4,20 @@ from clinical_rag.config import get_settings
 from clinical_rag.clients import QdrantClient
 
 try:
-    from ..base import DataInput, Output, ThinComponent
-except ImportError:
-    from base import DataInput, Output, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
 
 
-class QdrantClinicalChunksUpserter(ThinComponent):
+class QdrantClinicalChunksUpserter(Component):
     display_name = "Qdrant Clinical Chunks Upserter"
     name = "QdrantClinicalChunksUpserter"
     description = "Upsert collection clinical_chunks with minimal payload."

@@ -39,8 +39,8 @@ The API is published on `http://localhost:8000`. Langflow is published on `http:
 Health checks:
 
 ```bash
-curl http://localhost:8000/healthz
-curl http://localhost:8000/readyz
+curl http://localhost:8000/health
+curl http://localhost:8000/ready
 ```
 
 Initialize Qdrant/Neo4j explicitly when needed:

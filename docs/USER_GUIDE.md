@@ -224,12 +224,12 @@ FactMemoryRetriever
 
 1. **Health Check**
 ```bash
-curl http://localhost:8000/healthz
+curl http://localhost:8000/health
 ```
 
 2. **Ready Check**
 ```bash
-curl http://localhost:8000/readyz
+curl http://localhost:8000/ready
 ```
 
 3. **Upload File**

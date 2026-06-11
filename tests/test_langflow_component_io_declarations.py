@@ -39,9 +39,6 @@ from langflow.custom_components.generation.generation import (  # noqa: E402
     AnswerSynthesizer,
     HyDEGenerator,
 )
-from langflow.custom_components.query.reranker import (  # noqa: E402
-    PromptSelector,
-)
 from langflow.custom_components.ingestion.ingestion_parser import (  # noqa: E402
     ClinicalJsonParser,
 )
@@ -62,6 +59,7 @@ from langflow.custom_components.query.retrievers import (  # noqa: E402
     PatientResolver,
     QdrantHybridRetriever,
 )
+from langflow.custom_components.query.reranker import PromptSelector  # noqa: E402
 from langflow.custom_components.memory.retrievers import (  # noqa: E402
     FactMemoryRetriever,
 )

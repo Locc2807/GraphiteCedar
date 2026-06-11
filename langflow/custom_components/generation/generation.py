@@ -7,12 +7,21 @@ from clinical_rag.config import get_settings
 from clinical_rag.prompting import synthesize_answer_sections
 
 try:
-    from ..base import DataInput, Output, StrInput, ThinComponent
-except ImportError:
-    from base import DataInput, Output, StrInput, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output, StrInput
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
+    StrInput = _Stub
 
 
-class HyDEGenerator(ThinComponent):
+class HyDEGenerator(Component):
     display_name = "HyDE Generator"
     name = "HyDEGenerator"
     description = (
@@ -43,7 +52,7 @@ class HyDEGenerator(ThinComponent):
         )
 
 
-class AnswerSynthesizer(ThinComponent):
+class AnswerSynthesizer(Component):
     display_name = "Answer Synthesizer"
     name = "AnswerSynthesizer"
     description = "Generate final answer using evidence and memory separately."

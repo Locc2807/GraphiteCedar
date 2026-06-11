@@ -28,8 +28,8 @@ docker compose run --rm api python -m clinical_rag.init_system
 
 3. Verify health:
 ```bash
-curl http://localhost:8000/healthz
-curl http://localhost:8000/readyz
+curl http://localhost:8000/health
+curl http://localhost:8000/ready
 ```
 
 ## Step 1: Access Langflow
@@ -364,7 +364,7 @@ curl -X POST http://localhost:8000/api/v1/chat/query \
 ## Support
 
 For issues or questions:
-1. Check system health: `curl http://localhost:8000/healthz`
+1. Check system health: `curl http://localhost:8000/health`
 2. Check logs: `docker compose logs [service_name]`
 3. Restart services: `docker compose restart`
 4. Reinitialize: `docker compose run --rm api python -m clinical_rag.init_system`

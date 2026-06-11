@@ -5,12 +5,21 @@ from clinical_rag.config import get_settings
 from clinical_rag.postgres_repo import PostgresRepository
 
 try:
-    from ..base import DataInput, Output, StrInput, ThinComponent
-except ImportError:
-    from base import DataInput, Output, StrInput, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output, StrInput
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
+    StrInput = _Stub
 
 
-class PatientResolver(ThinComponent):
+class PatientResolver(Component):
     display_name = "Patient Resolver"
     name = "PatientResolver"
     description = "Resolve target patient from explicit input/session context."
@@ -41,7 +50,7 @@ class PatientResolver(ThinComponent):
         }
 
 
-class Neo4jClinicalRetriever(ThinComponent):
+class Neo4jClinicalRetriever(Component):
     display_name = "Neo4j Clinical Retriever"
     name = "Neo4jClinicalRetriever"
     description = "Execute parameterized Cypher templates for trends, latest facts, timelines, medications, memory facts."
@@ -62,7 +71,7 @@ class Neo4jClinicalRetriever(ThinComponent):
         return repo.latest_graph_evidence(route_plan.patient_ref_code, route_plan)
 
 
-class QdrantHybridRetriever(ThinComponent):
+class QdrantHybridRetriever(Component):
     display_name = "Qdrant Hybrid Retriever"
     name = "QdrantHybridRetriever"
     description = (

@@ -4,12 +4,20 @@ from clinical_rag.config import get_settings
 from clinical_rag.postgres_repo import PostgresRepository
 
 try:
-    from ..base import Output, StrInput, ThinComponent
-except ImportError:
-    from base import Output, StrInput, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import Output, StrInput
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    Output = _Stub
+    StrInput = _Stub
 
 
-class FactMemoryRetriever(ThinComponent):
+class FactMemoryRetriever(Component):
     display_name = "Fact Memory Retriever"
     name = "FactMemoryRetriever"
     description = "Retrieve active personalization facts for the patient."

@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 try:
-    from ..base import DataInput, Output, ThinComponent
-except ImportError:
-    from base import DataInput, Output, ThinComponent
+    from langflow.custom import Component
+    from langflow.io import DataInput, Output
+except Exception:
+    Component = object
+
+    class _Stub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    DataInput = _Stub
+    Output = _Stub
 
 
-class PromptSelector(ThinComponent):
+class PromptSelector(Component):
     display_name = "Prompt Selector"
     name = "PromptSelector"
     description = "Select one prompt from fixed enum."

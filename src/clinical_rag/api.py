@@ -97,12 +97,12 @@ def create_app(
     app.state.query_pipeline = query_pipeline
     app.state.langflow_client = langflow_client
 
-    @app.get("/healthz")
-    def healthz() -> dict[str, str]:
+    @app.get("/health")
+    def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.get("/readyz")
-    def readyz() -> dict[str, Any]:
+    @app.get("/ready")
+    def ready() -> dict[str, Any]:
         checks = {}
         for name in ["postgres", "qdrant", "neo4j"]:
             service = getattr(app.state, name, None)

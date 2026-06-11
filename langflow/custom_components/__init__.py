@@ -24,7 +24,6 @@ from .ingestion.embedder import BgeM3Embedder
 # Query components
 from .query.query_router import ClinicalQueryRouter
 from .query.retrievers import PatientResolver, Neo4jClinicalRetriever, QdrantHybridRetriever
-from .query.reranker import PromptSelector
 
 # Generation components
 from .generation.generation import HyDEGenerator, AnswerSynthesizer
