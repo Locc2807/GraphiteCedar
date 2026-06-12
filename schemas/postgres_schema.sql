@@ -5,6 +5,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE IF NOT EXISTS raw_clinical_files (
     file_ref_code TEXT PRIMARY KEY,
+    filename TEXT,
     original_filename TEXT NOT NULL,
     tenant_id TEXT NOT NULL DEFAULT 'default',
     patient_ref_code TEXT,
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS ingestion_runs (
     ingestion_run_ref_code TEXT PRIMARY KEY,
     file_ref_code TEXT NOT NULL REFERENCES raw_clinical_files(file_ref_code),
     status TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at TIMESTAMPTZ,
     error_message TEXT,
@@ -27,6 +29,8 @@ CREATE TABLE IF NOT EXISTS ingestion_runs (
 CREATE TABLE IF NOT EXISTS patients (
     patient_ref_code TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL DEFAULT 'default',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -39,10 +43,15 @@ CREATE TABLE IF NOT EXISTS examinations (
     date_of_examination DATE,
     address TEXT,
     cause_of_examination TEXT,
+    pathological_raw TEXT,
     pathological TEXT,
+    medical_history_raw TEXT,
     medical_history TEXT,
+    diagnose_raw TEXT,
     diagnose TEXT,
+    summary_raw TEXT,
     summary TEXT,
+    note_raw TEXT,
     note TEXT,
     blood_pressure_raw TEXT,
     systolic INTEGER,
@@ -109,7 +118,9 @@ CREATE TABLE IF NOT EXISTS lab_items (
     action_code TEXT,
     action_name TEXT,
     canonical_name TEXT,
+    result_raw TEXT,
     results_raw TEXT,
+    value_num NUMERIC,
     result_num NUMERIC,
     result_text TEXT,
     unit TEXT,
@@ -195,7 +206,8 @@ CREATE TABLE IF NOT EXISTS patient_facts (
     extracted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ,
-    created_by TEXT NOT NULL DEFAULT 'fact_extractor_llm'
+    created_by TEXT NOT NULL DEFAULT 'fact_extractor_llm',
+    raw_payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
 CREATE INDEX IF NOT EXISTS idx_patient_facts_patient_status ON patient_facts(patient_ref_code, status, last_seen_at DESC);

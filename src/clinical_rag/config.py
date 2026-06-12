@@ -18,9 +18,27 @@ class Settings:
     embedding_base_url: str = "http://host.docker.internal:20218/v1"
     embedding_api_key: str = "placeholder"
     embedding_model: str = "BAAI/bge-m3"
+    reranker_base_url: str = "http://host.docker.internal:20218/v1"
+    reranker_api_key: str = "placeholder"
+    reranker_model: str = "placeholder-reranker-or-llm"
+    fact_extractor_model: str = "placeholder-small-llm"
+    router_model: str = "placeholder-small-llm"
+    hyde_model: str = "placeholder-small-llm"
+    langflow_url: str = "http://langflow:7860"
+    langflow_api_key: str = ""
+    langflow_chat_flow_id: str = ""
+    langflow_ingest_flow_id: str = ""
+    langflow_use_flow_for_chat: bool = False
+    langflow_use_flow_for_ingest: bool = False
+    examinations_dir: str = "/app/examinations"
+    enable_startup_ingest: bool = False
+    tenant_id: str = "default"
 
 
 def get_settings() -> Settings:
+    def as_bool(name: str, default: bool) -> bool:
+        return os.getenv(name, str(default)).lower() in {"1", "true", "yes", "on"}
+
     return Settings(
         postgres_dsn=os.getenv("POSTGRES_DSN", Settings.postgres_dsn),
         qdrant_url=os.getenv("QDRANT_URL", Settings.qdrant_url),
@@ -34,4 +52,19 @@ def get_settings() -> Settings:
         embedding_base_url=os.getenv("EMBEDDING_BASE_URL", Settings.embedding_base_url),
         embedding_api_key=os.getenv("EMBEDDING_API_KEY", Settings.embedding_api_key),
         embedding_model=os.getenv("EMBEDDING_MODEL", Settings.embedding_model),
+        reranker_base_url=os.getenv("RERANKER_BASE_URL", Settings.reranker_base_url),
+        reranker_api_key=os.getenv("RERANKER_API_KEY", Settings.reranker_api_key),
+        reranker_model=os.getenv("RERANKER_MODEL", Settings.reranker_model),
+        fact_extractor_model=os.getenv("FACT_EXTRACTOR_MODEL", Settings.fact_extractor_model),
+        router_model=os.getenv("ROUTER_MODEL", Settings.router_model),
+        hyde_model=os.getenv("HYDE_MODEL", Settings.hyde_model),
+        langflow_url=os.getenv("LANGFLOW_URL", Settings.langflow_url),
+        langflow_api_key=os.getenv("LANGFLOW_API_KEY", Settings.langflow_api_key),
+        langflow_chat_flow_id=os.getenv("LANGFLOW_CHAT_FLOW_ID", Settings.langflow_chat_flow_id),
+        langflow_ingest_flow_id=os.getenv("LANGFLOW_INGEST_FLOW_ID", Settings.langflow_ingest_flow_id),
+        langflow_use_flow_for_chat=as_bool("LANGFLOW_USE_FLOW_FOR_CHAT", Settings.langflow_use_flow_for_chat),
+        langflow_use_flow_for_ingest=as_bool("LANGFLOW_USE_FLOW_FOR_INGEST", Settings.langflow_use_flow_for_ingest),
+        examinations_dir=os.getenv("EXAMINATIONS_DIR", Settings.examinations_dir),
+        enable_startup_ingest=as_bool("ENABLE_STARTUP_INGEST", Settings.enable_startup_ingest),
+        tenant_id=os.getenv("TENANT_ID", Settings.tenant_id),
     )

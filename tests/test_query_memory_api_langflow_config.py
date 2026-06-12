@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from clinical_rag.api import app
+from clinical_rag.api import create_app
 from clinical_rag.config import get_settings
 from clinical_rag.facts import extract_fact_candidates
 from clinical_rag.langflow_contracts import load_component_contracts
 from clinical_rag.prompting import synthesize_answer_sections
 from clinical_rag.router import route_query
+from clinical_rag.ingestion import IngestionService
+from clinical_rag.query_pipeline import QueryPipeline
+from tests.test_e2e_service_contracts import DeterministicLLM, RecordingEmbedder, RecordingNeo4j, RecordingPostgresRepository, RecordingQdrant
 
 
 def test_config_defaults_match_env_contract(monkeypatch):
@@ -62,6 +65,11 @@ def test_answer_sections_separate_evidence_memory_and_interpretation():
 
 
 def test_fastapi_contract_upload_status_and_query(real_patient_file):
+    pg = RecordingPostgresRepository()
+    qdrant = RecordingQdrant()
+    ingestion = IngestionService(pg, RecordingEmbedder(), qdrant, RecordingNeo4j(), tenant_id="default")
+    pipeline = QueryPipeline(pg, qdrant, RecordingEmbedder(), DeterministicLLM(), DeterministicLLM(), DeterministicLLM())
+    app = create_app(ingestion_service=ingestion, query_pipeline=pipeline)
     client = TestClient(app)
 
     with real_patient_file.open("rb") as handle:

@@ -4,6 +4,9 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY schemas ./schemas
+COPY prompts ./prompts
+COPY langflow ./langflow
+COPY examinations ./examinations
 RUN pip install --no-cache-dir -e .
 
 ENV PYTHONPATH=/app/src

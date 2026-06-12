@@ -130,6 +130,16 @@ components:
     responsibility: dense+sparse retrieval with payload filters; return chunk_ref_code and score
     forbidden: no answer generation; no full text assumption
 
+  HyDEGenerator:
+    category: Clinical RAG / Generation
+    input:
+      user_query: string
+      route_plan: RoutePlan
+    output:
+      hyde_text: string|null
+    responsibility: generate hypothetical retrieval text only for broad semantic queries
+    forbidden: never generate final answer; never use for exact lab/date/ref/drug queries
+
   PostgresChunkFetcher:
     category: Clinical RAG / Query
     input:
@@ -148,6 +158,15 @@ components:
       ranked_chunks: list[RankedClinicalChunk]
     responsibility: rerank full PostgreSQL chunk text by relevance
     forbidden: no answer generation
+
+  FactMemoryRetriever:
+    category: Clinical RAG / Memory
+    input:
+      patient_ref_code: string
+    output:
+      memory_facts: list[Fact]
+    responsibility: retrieve active personalization facts for the patient
+    forbidden: must not treat memory facts as clinical evidence
 
   PromptSelector:
     category: Clinical RAG / Query

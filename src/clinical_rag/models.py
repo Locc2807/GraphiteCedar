@@ -163,6 +163,10 @@ class RoutePlan:
     use_hyde: bool
     chunk_types: list[str]
     prompt_name: str
+    date_from: str | None = None
+    date_to: str | None = None
+    confidence: float = 1.0
+    reasoning_summary: str = "deterministic route"
 
 
 @dataclass(frozen=True)
