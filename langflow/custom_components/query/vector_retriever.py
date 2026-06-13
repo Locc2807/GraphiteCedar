@@ -9,6 +9,8 @@ from config.config import get_settings
 from config.clients import EmbeddingClient, QdrantClient
 from retrieval.vector_retriever import VectorRetriever as _VectorRetriever
 
+from retrieval.normalize import normalize_data_payload
+
 
 class VectorRetrieverComponent(Component):
     display_name = "Vector Retriever"
@@ -40,13 +42,16 @@ class VectorRetrieverComponent(Component):
     def retrieve(self) -> Data:
         from config.models import QueryAnalysis, RetrievalPlan
 
-        raw = self.analysis
-        if hasattr(raw, "data"):
-            raw = raw.data
+        raw = normalize_data_payload(self.analysis)
+        if not raw:
+            return Data(data={"candidates": [], "source": "vector", "error": "No analysis data"})
 
+        # Always use the vector retrieval path regardless of what the
+        # SLM query analyzer suggests — the plan is advisory, not restrictive.
+        # Force vector=True so the VectorRetriever backend never short-circuits.
         plan = RetrievalPlan(
             sql=raw.get("retrieval_plan", {}).get("sql", False),
-            vector=raw.get("retrieval_plan", {}).get("vector", False),
+            vector=True,  # Always retrieve vector candidates for downstream fusion
             graph=raw.get("retrieval_plan", {}).get("graph", False),
         )
         analysis = QueryAnalysis(
@@ -64,7 +69,7 @@ class VectorRetrieverComponent(Component):
         analysis.vector_query = raw.get("vector_query", "")
         analysis.graph_params = raw.get("graph_params", {})
 
-        patient_ref = self.patient_ref_code or None
+        patient_ref = self.patient_ref_code or raw.get("patient_scope") or None
         settings = get_settings()
         embedder = EmbeddingClient(
             settings.embedding_base_url,
@@ -77,4 +82,6 @@ class VectorRetrieverComponent(Component):
         return Data(data={
             "candidates": [c.__dict__ for c in candidates],
             "source": "vector",
+            "query_intent": analysis.intent_classification,
+            "candidate_count": len(candidates),
         })

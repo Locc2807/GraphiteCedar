@@ -9,6 +9,8 @@ from config.config import get_settings
 from config.clients import Neo4jClient
 from retrieval.graph_tools import GraphRetriever as _GraphRetriever
 
+from retrieval.normalize import normalize_data_payload
+
 
 class GraphRetrieverComponent(Component):
     display_name = "Graph Retriever"
@@ -40,14 +42,15 @@ class GraphRetrieverComponent(Component):
     def retrieve(self) -> Data:
         from config.models import QueryAnalysis, RetrievalPlan
 
-        raw = self.analysis
-        if hasattr(raw, "data"):
-            raw = raw.data
+        raw = normalize_data_payload(self.analysis)
+        if not raw:
+            return Data(data={"evidence": [], "source": "patient_graph", "error": "No analysis data"})
 
+        # Always run graph retrieval for downstream context fusion
         plan = RetrievalPlan(
             sql=raw.get("retrieval_plan", {}).get("sql", False),
             vector=raw.get("retrieval_plan", {}).get("vector", False),
-            graph=raw.get("retrieval_plan", {}).get("graph", False),
+            graph=True,
         )
         analysis = QueryAnalysis(
             user_intent=raw.get("user_intent", ""),
@@ -61,7 +64,7 @@ class GraphRetrieverComponent(Component):
             confidence=raw.get("confidence", 1.0),
         )
 
-        patient_ref = self.patient_ref_code or None
+        patient_ref = self.patient_ref_code or raw.get("patient_scope") or None
         settings = get_settings()
         neo4j = Neo4jClient(
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
@@ -71,4 +74,6 @@ class GraphRetrieverComponent(Component):
         return Data(data={
             "evidence": [e.__dict__ for e in evidence],
             "source": "patient_graph",
+            "query_intent": analysis.intent_classification,
+            "evidence_count": len(evidence),
         })

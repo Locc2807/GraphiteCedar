@@ -7,6 +7,8 @@ from lfx.schema import Data
 
 from retrieval.context_fusion import fuse_context, RetrievalCandidate, GraphEvidence, MemoryEntry
 
+from retrieval.normalize import normalize_candidates, normalize_evidence, normalize_memory_entries
+
 
 class ContextFusionComponent(Component):
     display_name = "Context Fusion"
@@ -43,46 +45,45 @@ class ContextFusionComponent(Component):
     ]
 
     def fuse(self) -> Data:
-        raw_candidates = self.ranked_candidates
-        if hasattr(raw_candidates, "data"):
-            raw_candidates = raw_candidates.data
-
-        candidates = []
-        for item in raw_candidates.get("ranked_candidates", raw_candidates.get("candidates", [])):
-            candidates.append(RetrievalCandidate(
+        ranked = normalize_candidates(self.ranked_candidates)
+        candidates = [
+            RetrievalCandidate(
                 chunk_ref_code=item.get("chunk_ref_code", ""),
                 text=item.get("text", ""),
                 score=float(item.get("score", 0.0)),
                 source=item.get("source", ""),
                 metadata=item.get("metadata", {}),
-            ))
+            )
+            for item in ranked
+        ]
 
-        graph_evidence = []
-        if self.graph_evidence:
-            raw_graph = self.graph_evidence
-            if hasattr(raw_graph, "data"):
-                raw_graph = raw_graph.data
-            for item in raw_graph.get("evidence", []):
-                graph_evidence.append(GraphEvidence(
-                    source=item.get("source", "patient_graph"),
-                    examination_ref_code=item.get("examination_ref_code"),
-                    text=item.get("text", ""),
-                    data=item.get("data", {}),
-                ))
+        graph_entries = normalize_evidence(self.graph_evidence)
+        graph_evidence = [
+            GraphEvidence(
+                source=ev.get("source", "patient_graph"),
+                examination_ref_code=ev.get("examination_ref_code"),
+                text=ev.get("text", ""),
+                data=ev.get("data", {}),
+            )
+            for ev in graph_entries
+        ]
 
-        memory_entries = []
-        if self.memory_entries:
-            raw_mem = self.memory_entries
-            if hasattr(raw_mem, "data"):
-                raw_mem = raw_mem.data
-            for item in raw_mem.get("memory", raw_mem.get("entries", [])):
-                memory_entries.append(MemoryEntry(
-                    memory_key=item.get("memory_key", ""),
-                    memory_value=item.get("memory_value", ""),
-                    memory_type=item.get("memory_type", "profile"),
-                    confidence=float(item.get("confidence", 1.0)),
-                    is_active=bool(item.get("is_active", True)),
-                ))
+        mem_entries = normalize_memory_entries(self.memory_entries)
+        memory_entries = [
+            MemoryEntry(
+                memory_key=entry.get("memory_key", ""),
+                memory_value=entry.get("memory_value", ""),
+                memory_type=entry.get("memory_type", "profile"),
+                confidence=float(entry.get("confidence", 1.0)),
+                is_active=bool(entry.get("is_active", True)),
+            )
+            for entry in mem_entries
+        ]
 
         fused = fuse_context(candidates, [], graph_evidence, memory_entries)
-        return Data(data=fused)
+        return Data(data={
+            **fused,
+            "input_candidates": len(candidates),
+            "input_graph": len(graph_evidence),
+            "input_memory": len(memory_entries),
+        })

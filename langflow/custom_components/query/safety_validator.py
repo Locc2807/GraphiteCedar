@@ -9,6 +9,8 @@ from config.config import get_settings
 from config.clients import LLMClient
 from retrieval.safety_validator import SafetyValidator
 
+from retrieval.normalize import normalize_data_payload, normalize_query
+
 
 class SafetyValidatorComponent(Component):
     display_name = "Safety Validator"
@@ -45,28 +47,10 @@ class SafetyValidatorComponent(Component):
     ]
 
     def validate(self) -> Message:
-        query = self.query
-        if isinstance(query, Message):
-            query_text = query.text
-        elif hasattr(query, "data"):
-            query_text = query.data.get("text", str(query))
-        else:
-            query_text = str(query)
+        query_text = normalize_query(self.query)
+        answer_text = normalize_query(self.answer)
 
-        answer = self.answer
-        if isinstance(answer, Message):
-            answer_text = answer.text
-        elif hasattr(answer, "data"):
-            answer_text = answer.data.get("text", str(answer))
-        else:
-            answer_text = str(answer)
-
-        context = {}
-        if self.context:
-            raw_ctx = self.context
-            if hasattr(raw_ctx, "data"):
-                raw_ctx = raw_ctx.data
-            context = raw_ctx
+        context = normalize_data_payload(self.context) if self.context else {}
 
         settings = get_settings()
         llm = LLMClient(

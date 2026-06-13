@@ -6,8 +6,9 @@ from lfx.io import HandleInput, Output, StrInput
 from lfx.schema import Data
 
 from config.config import get_settings
-from retrieval.query_analyzer import QueryAnalyzer
 from retrieval.sql_retriever import SQLRetriever as _SQLRetriever
+
+from retrieval.normalize import normalize_data_payload
 
 
 class SQLRetrieverComponent(Component):
@@ -40,12 +41,13 @@ class SQLRetrieverComponent(Component):
     def retrieve(self) -> Data:
         from config.models import QueryAnalysis, RetrievalPlan
 
-        raw = self.analysis
-        if hasattr(raw, "data"):
-            raw = raw.data
+        raw = normalize_data_payload(self.analysis)
+        if not raw:
+            return Data(data={"candidates": [], "source": "sql", "error": "No analysis data"})
 
+        # Always run SQL retrieval for downstream context fusion
         plan = RetrievalPlan(
-            sql=raw.get("retrieval_plan", {}).get("sql", False),
+            sql=True,
             vector=raw.get("retrieval_plan", {}).get("vector", False),
             graph=raw.get("retrieval_plan", {}).get("graph", False),
         )
@@ -64,11 +66,13 @@ class SQLRetrieverComponent(Component):
         analysis.vector_query = raw.get("vector_query", "")
         analysis.graph_params = raw.get("graph_params", {})
 
-        patient_ref = self.patient_ref_code or None
+        patient_ref = self.patient_ref_code or raw.get("patient_scope") or None
         settings = get_settings()
         retriever = _SQLRetriever(settings.postgres_dsn)
         candidates = retriever.retrieve(analysis, patient_ref)
         return Data(data={
             "candidates": [c.__dict__ for c in candidates],
             "source": "sql",
+            "query_intent": analysis.intent_classification,
+            "candidate_count": len(candidates),
         })

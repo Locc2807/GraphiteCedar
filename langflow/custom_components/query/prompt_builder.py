@@ -8,6 +8,8 @@ from lfx.schema import Data, Message
 from retrieval.prompt_builder import build_prompt
 from config.models import QueryAnalysis, RetrievalPlan
 
+from retrieval.normalize import normalize_data_payload
+
 
 class PromptBuilderComponent(Component):
     display_name = "Prompt Builder"
@@ -38,9 +40,7 @@ class PromptBuilderComponent(Component):
     ]
 
     def _get_analysis_and_context(self):
-        raw_analysis = self.analysis
-        if hasattr(raw_analysis, "data"):
-            raw_analysis = raw_analysis.data
+        raw_analysis = normalize_data_payload(self.analysis)
 
         plan = RetrievalPlan(
             sql=raw_analysis.get("retrieval_plan", {}).get("sql", False),
@@ -59,10 +59,7 @@ class PromptBuilderComponent(Component):
             confidence=raw_analysis.get("confidence", 1.0),
         )
 
-        raw_context = self.fused_context
-        if hasattr(raw_context, "data"):
-            raw_context = raw_context.data
-
+        raw_context = normalize_data_payload(self.fused_context)
         return analysis, raw_context
 
     def build_system(self) -> Message:
