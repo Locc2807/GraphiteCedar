@@ -1,6 +1,6 @@
 ---
 name: langflow-component-developer
-description: "Use this skill when designing Langflow flows, data models, or custom components; debugging input/output mismatches; or deciding whether to reuse an existing Langflow component instead of writing new code."
+description: "Use this skill when designing Langflow flows, data models, or custom components; debugging input/output mismatches; or deciding whether to reuse an existing Langflow component instead of writing new code. Also covers integrating external agents with Langflow via the lfx-mcp server."
 compatibility: "Designed for current Langflow (lfx-based APIs). Prefer current source/docs and do not rely on legacy import paths unless inspecting old code for reference."
 ---
 
@@ -14,12 +14,13 @@ Use this skill whenever the task involves any of the following:
 - creating or fixing a custom Langflow component;
 - matching input/output ports and data types;
 - converting between `Message`, `JSON`, `Table`, `LanguageModel`, `Embeddings`, `Memory`, and `Tool`;
-- deciding whether an existing Langflow component already solves the problem.
+- deciding whether an existing Langflow component already solves the problem;
+- integrating an external agent with Langflow via MCP.
 
 ## Non-negotiable working rules
 
 1. **Reuse first, custom code second.** Before writing a custom component, search Langflow docs and source for an existing component, helper, or bundle that already does the job. If an equivalent component exists, prefer using it or composing it from existing parts.
-2. **Modern API only.** For new code, prefer the current `lfx`-based APIs:
+2. **Modern API only.** For new code, use the current `lfx`-based APIs:
    - `from lfx.custom.custom_component.component import Component`
    - `from lfx.io import ...`
    - `from lfx.schema.data import JSON`
@@ -29,6 +30,7 @@ Use this skill whenever the task involves any of the following:
 4. **Do not return plain dicts or strings when a structured type is required.** Wrap structured results in Langflow schema objects.
 5. **Do not assume one output type fits all.** Match each output method to the downstream port type explicitly.
 6. **Do not write backward-compatibility code unless the user explicitly asks for it.** Optimize for current Langflow.
+7. **Thin wrapper pattern.** Business logic must live in importable service modules (e.g. `clinical_rag.*`). Components are I/O adapters, not logic containers.
 
 ## Core input/output principles
 
@@ -46,9 +48,11 @@ Use this skill whenever the task involves any of the following:
 
 When deciding whether to reuse or extend existing behavior, inspect these core sources and docs first:
 
-- `https://github.com/langflow-ai/langflow/blob/main/src/backend/base/langflow/schema/data.py`
-- `https://github.com/langflow-ai/langflow/blob/main/src/backend/base/langflow/schema/message.py`
-- `https://github.com/langflow-ai/langflow/blob/main/src/backend/base/langflow/schema/content_types.py`
+- `https://github.com/langflow-ai/langflow/blob/main/src/lfx/src/lfx/schema/data.py`
+- `https://github.com/langflow-ai/langflow/blob/main/src/lfx/src/lfx/schema/message.py`
+- `https://github.com/langflow-ai/langflow/blob/main/src/lfx/src/lfx/schema/content_types.py`
+- `https://github.com/langflow-ai/langflow/blob/main/src/lfx/src/lfx/custom/__init__.py`
+- `https://github.com/langflow-ai/langflow/blob/main/src/lfx/src/lfx/io/__init__.py`
 - Langflow docs:
   - Data types
   - Components overview
@@ -91,13 +95,17 @@ Use `JSON` for structured key/value payloads.
 
 Key properties:
 
-- `.data` holds the structured object.
-- `text_key` identifies the primary text field.
+- `.data` holds the structured dict.
+- `text_key` identifies the primary text field (default `"text"`).
 - `default_value` provides fallback text when the primary key is missing.
 
-Important rule:
+Important rules:
 
-- `JSON` is the modern base type. `Data` exists as a compatibility alias, but new code should prefer `JSON`.
+- `JSON` is the canonical type. `Data` is maintained as a backwards-compatibility alias (`Data = JSON`).
+- Import from `lfx.schema.data` directly: `from lfx.schema.data import JSON`.
+- `JSON` is not re-exported from `lfx.schema`; do not use `from lfx.schema import JSON`.
+- `DataInput` in `lfx.io` is itself an alias for `JSONInput`; both accept `["Data", "JSON"]` input types.
+- Prefer `from lfx.schema.data import JSON` in all new code.
 
 ### 3) `Table`
 Use `Table` for row/column data and multi-record payloads.
@@ -111,7 +119,7 @@ Typical use cases:
 - data that needs filtering, sorting, or schema changes.
 
 ### 4) `LanguageModel`
-Use `LanguageModel` when another component needs the model object itself, not the model’s generated text.
+Use `LanguageModel` when another component needs the model object itself, not the model's generated text.
 
 ### 5) `Embeddings`
 Use `Embeddings` only for vector embedding inputs/outputs.
@@ -253,42 +261,102 @@ class ModernComponent(Component):
     group_outputs = True
 
     inputs = [
-        StrInput(name="title", display_name="Title", required=True),
-        DataInput(name="payload", display_name="Payload", required=True),
+        StrInput(
+            name="title",
+            display_name="Title",
+            info="A short title for the payload.",
+            required=True,
+        ),
+        DataInput(
+            name="payload",
+            display_name="Payload",
+            info="JSON or text payload to process.",
+            required=True,
+        ),
     ]
 
     outputs = [
-        Output(display_name="Structured JSON", name="structured_json", method="build_json"),
+        Output(display_name="Structured Data", name="structured_data", method="build_data"),
         Output(display_name="Chat Message", name="chat_message", method="build_message"),
     ]
 
-    def build_json(self) -> JSON:
-        return JSON(data={"title": self.title, "payload": self.payload.data})
+    def build_data(self) -> JSON:
+        return JSON(data={"title": self.title, "payload": self.payload.data if isinstance(self.payload, JSON) else self.payload})
 
     def build_message(self) -> Message:
         return Message(text=f"Title: {self.title}", sender="System")
 ```
 
-## Data type matching checklist
+## Full input type catalog
 
-Before connecting two nodes, verify:
+The current `lfx.io` module exposes these input types (importable directly from `lfx.io`):
 
-- upstream output type matches downstream input type;
-- downstream component accepts that type directly;
-- the output method returns the correct Langflow schema object;
-- lists are used only when the receiver expects lists;
-- conversion components are added only when types cannot connect directly.
+| Type | Use for |
+|------|---------|
+| `StrInput` | Plain string field |
+| `MessageTextInput` | Single-line text used as a chat message |
+| `MultilineInput` | Multi-line free text |
+| `MultilineSecretInput` | Multi-line secret value |
+| `SecretStrInput` | API keys, tokens (masked in UI) |
+| `IntInput` | Integer with optional `range_spec` |
+| `FloatInput` | Float with optional `range_spec` |
+| `BoolInput` | Boolean toggle |
+| `SliderInput` | Slider for numeric ranges |
+| `DictInput` | Key/value JSON dictionary |
+| `NestedDictInput` | Nested dictionary structure |
+| `DropdownInput` | Fixed-option dropdown |
+| `FileInput` | File upload |
+| `CodeInput` | Code/multi-language text |
+| `HandleInput` | Component-to-component handle |
+| `DataInput` | Structured `JSON`/`Data` payload (alias for `JSONInput`) |
+| `JSONInput` | Structured `JSON`/`Data` payload (canonical) |
+| `MessageInput` | `Message` payload |
+| `TableInput` | Tabular data |
+| `ToolsInput` | List of `Tool` objects |
+| `TabInput` | Visual tab separator |
 
-### Common compatibility rules
+Common parameters on inputs:
 
-- `Chat Input` -> `Message`
-- `Prompt Template` -> `Message`
-- `Language Model` default output -> `Message`
-- `Structured Output` -> `JSON` or `Table`
-- `JSON Operations` -> `JSON`
-- `Table Operations` -> `Table`
-- `Parser` -> `Message`
-- `Split Text` -> chunk/list-like structured output or `Table`, depending on mode
+- `name` — internal identifier (becomes `self.<name>`)
+- `display_name` — UI label
+- `info` — tooltip text
+- `required` — whether the field must be provided
+- `value` — default value
+- `advanced` — render in the "Advanced" section
+- `refresh_button` — show a refresh button to re-evaluate `update_build_config`
+
+## Dynamic configuration with `update_build_config`
+
+When a field depends on another field's value (for example, a model dropdown that updates when the provider changes), override `update_build_config`:
+
+```python
+def update_build_config(
+    self,
+    build_config: dict,
+    field_value: str,
+    field_name: str | None = None,
+) -> dict:
+    if field_name == "provider":
+        build_config["model_name"]["options"] = self._list_models_for_provider(field_value)
+        build_config["model_name"]["value"] = build_config["model_name"]["options"][0]
+    return build_config
+```
+
+Add `refresh_button=True` on the controlling input so the user can manually re-evaluate the config.
+
+## JSON unwrapping pattern
+
+When a component receives `JSON` from an upstream component and needs to access its inner content, handle both `JSON` objects and raw dicts:
+
+```python
+from lfx.schema.data import JSON
+
+def build(self) -> JSON:
+    inner = self.payload.data if isinstance(self.payload, JSON) else self.payload
+    return JSON(data={"processed": inner})
+```
+
+This pattern appears in every multi-input component.
 
 ## Failure modes to watch for
 
@@ -299,9 +367,10 @@ These are the patterns that most often break Langflow flows:
 - wiring `JSON` directly into a `Message`-only input without a conversion step;
 - using the wrong output grouping mode for multi-output components;
 - expecting a `Message` input to accept a fully constructed external chat object when the component itself builds the message;
-- assuming `Data` is the primary modern type instead of `JSON`;
+- assuming `JSON` is the backwards-compatibility alias and `Data` is the canonical type (it is the opposite — `JSON` is canonical, `Data` is the alias);
 - assuming a component with multiple outputs will show every port unless `group_outputs=True`;
-- assuming a list of payloads is interchangeable with a single payload.
+- assuming a list of payloads is interchangeable with a single payload;
+- placing business logic inside the component class instead of in an importable service module.
 
 ## Before coding a custom component, do this every time
 
@@ -310,12 +379,91 @@ These are the patterns that most often break Langflow flows:
 3. Check whether the problem is actually a type-mismatch that can be solved by re-wiring.
 4. Only then write custom code.
 5. Keep the component narrow and specific. Do not duplicate core Langflow behavior.
+6. Put business logic in a service module; let the component be a thin I/O adapter.
+
+## External agent integration via `lfx-mcp`
+
+The `lfx` package ships an MCP server (`lfx-mcp`) that lets external agents create flows, manage components, and run executions against a running Langflow instance. Use this instead of implementing flow-building logic yourself.
+
+### Setup
+
+Add `lfx-mcp` as an MCP server in your agent configuration:
+
+```json
+{
+  "mcpServers": {
+    "langflow": {
+      "command": "uvx",
+      "args": ["--from", "lfx", "lfx-mcp"],
+      "env": {
+        "LANGFLOW_SERVER_URL": "http://localhost:7860",
+        "LANGFLOW_API_KEY": "<your-api-key>"
+      }
+    }
+  }
+}
+```
+
+### Available tools (31)
+
+| Category | Tools |
+|----------|-------|
+| Auth | `login` |
+| Flows | `create_flow`, `create_flow_from_spec`, `list_flows`, `get_flow_info`, `delete_flow`, `duplicate_flow`, `rename_flow`, `update_flow_from_spec`, `export_flow`, `list_starter_projects`, `use_starter_project` |
+| Components | `search_component_types`, `describe_component_type`, `components`, `add_component`, `remove_component`, `configure_component`, `list_components`, `get_component_info`, `freeze_component`, `unfreeze_component` |
+| Connections | `connect_components`, `disconnect_components` |
+| Execution | `run_flow`, `build_flow`, `validate_flow`, `get_build_results`, `get_component_output` |
+| Utility | `layout_flow`, `notify_done`, `batch` |
+
+### Typical workflow
+
+1. `search_component_types(query="...")` — discover available components.
+2. `describe_component_type(type="...")` — learn a component's inputs and outputs.
+3. `create_flow_from_spec(spec="...")` — create a full flow in one call (preferred).
+4. `run_flow(flow_id="...", input_value="...")` — execute the flow.
+5. `validate_flow(flow_id="...")` — debug build errors.
+
+### The `create_flow_from_spec` DSL
+
+```
+name: My Chatbot
+description: A simple chatbot
+
+nodes:
+  A: ChatInput
+  B: OpenAIModel
+  C: ChatOutput
+
+edges:
+  A.message -> B.input_value
+  B.text_output -> C.input_value
+
+config:
+  B.model_name: gpt-4o
+  B.temperature: 0.5
+```
+
+This single call creates the flow, adds all components, configures them, connects edges, validates, and returns the full flow info. It auto-handles Prompt template variable creation, tool_mode auto-enable via `component_as_tool`, and topological layout.
+
+### Auth options
+
+- Set `LANGFLOW_API_KEY` env var (preferred for CI/automation).
+- Or call `login(username, password)` as the first MCP tool call.
+
+### Key behaviors
+
+- GET → modify → PATCH cycle — every mutating tool re-fetches the flow from the server.
+- Component registry cached on first access; invalidated on client change.
+- Sensitive fields (API keys, passwords) auto-redacted in responses.
+- `component_as_tool` output auto-enables tool_mode on the source component.
+- `validate_flow` fast-fails on first vertex error.
 
 ## Decision principle
 
-If Langflow already has the behavior, use Langflow’s code or component graph.
+If Langflow already has the behavior, use Langflow's code or component graph.
 If Langflow has the behavior but exposes it through a different type, add the smallest conversion layer possible.
 Only implement new code for the true delta.
+If the task is to build flows from outside Langflow, use `lfx-mcp` instead of writing custom flow-building logic.
 
 ## What this skill is not
 
