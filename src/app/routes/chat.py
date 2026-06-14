@@ -20,13 +20,16 @@ def chat_query(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
             "LANGFLOW_CHAT_FLOW_ID must be set",
         )
     try:
+        patient_ref_code = payload.get("patient_ref_code", "")
         result = langflow_client.run(
             settings.langflow_chat_flow_id,
             input_value=payload.get("query", ""),
             tweaks={
-                "QueryPipeline": {
-                    "patient_ref_code": payload.get("patient_ref_code", ""),
-                }
+                "Clinical Query Analyzer": {"patient_ref_code": patient_ref_code},
+                "Vector Retriever": {"patient_ref_code": patient_ref_code},
+                "SQL Retriever": {"patient_ref_code": patient_ref_code},
+                "Graph Retriever": {"patient_ref_code": patient_ref_code},
+                "Memory Manager": {"patient_ref_code": patient_ref_code},
             },
         )
         answer = result.first_text_output() or str(result.outputs)
