@@ -223,36 +223,6 @@ CREATE INDEX IF NOT EXISTS idx_drug_items_patient
     ON drug_items (patient_ref_code);
 
 -- ============================================================================
--- Clinical Chunks (metadata for Qdrant points)
--- ============================================================================
-CREATE TABLE IF NOT EXISTS clinical_chunks (
-    chunk_ref_code          TEXT PRIMARY KEY,
-    tenant_id               TEXT NOT NULL DEFAULT 'default',
-    patient_ref_code        TEXT NOT NULL REFERENCES patients(patient_ref_code) ON DELETE CASCADE,
-    examination_ref_code    TEXT,
-    chunk_type              TEXT NOT NULL,
-    source_ref_type         TEXT NOT NULL,
-    source_ref_code         TEXT NOT NULL,
-    parent_ref_code         TEXT,
-    date                    DATE,
-    is_abnormal             BOOLEAN NOT NULL DEFAULT false,
-    text_for_embedding      TEXT NOT NULL,
-    content_sha256          TEXT NOT NULL,
-    qdrant_point_id         TEXT,
-    created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS idx_clinical_chunks_patient
-    ON clinical_chunks (patient_ref_code);
-
-CREATE INDEX IF NOT EXISTS idx_clinical_chunks_type
-    ON clinical_chunks (chunk_type);
-
-CREATE INDEX IF NOT EXISTS idx_clinical_chunks_qdrant
-    ON clinical_chunks (qdrant_point_id);
-
--- ============================================================================
 -- Memory: Profile (preferences, episodic, contextual)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS memory_profile (

@@ -10,8 +10,7 @@ import json
 import logging
 from typing import Any
 
-from config.models import ClinicalChunk, EntityMention, NormalizedClinicalBundle
-from config.qdrant_payload import make_qdrant_point_id
+from config.models import EntityMention, NormalizedClinicalBundle
 
 logger = logging.getLogger(__name__)
 
@@ -444,81 +443,6 @@ class PostgresRepository:
                         _sha_json(item.raw_payload),
                     ),
                 )
-
-    # ------------------------------------------------------------------
-    # Chunks
-    # ------------------------------------------------------------------
-    def upsert_chunks(self, chunks: list[ClinicalChunk]) -> None:
-        """Upsert clinical chunks with deterministic qdrant_point_id."""
-        with self._connect() as conn, conn.cursor() as cur:
-            for chunk in chunks:
-                cur.execute(
-                    """
-                    INSERT INTO clinical_chunks (
-                        chunk_ref_code, tenant_id, patient_ref_code,
-                        examination_ref_code, chunk_type, source_ref_type,
-                        source_ref_code, parent_ref_code, date, is_abnormal,
-                        text_for_embedding, content_sha256, qdrant_point_id
-                    ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
-                    )
-                    ON CONFLICT (chunk_ref_code) DO UPDATE SET
-                        text_for_embedding = EXCLUDED.text_for_embedding,
-                        content_sha256 = EXCLUDED.content_sha256,
-                        qdrant_point_id = EXCLUDED.qdrant_point_id,
-                        updated_at = now()
-                    """,
-                    (
-                        chunk.chunk_ref_code,
-                        chunk.tenant_id,
-                        chunk.patient_ref_code,
-                        chunk.examination_ref_code,
-                        chunk.chunk_type,
-                        chunk.source_ref_type,
-                        chunk.source_ref_code,
-                        chunk.parent_ref_code,
-                        chunk.date,
-                        chunk.is_abnormal,
-                        chunk.text_for_embedding,
-                        chunk.content_sha256,
-                        make_qdrant_point_id(chunk.tenant_id, chunk.chunk_ref_code),
-                    ),
-                )
-
-    def fetch_chunks(self, chunk_ref_codes: list[str]) -> list[ClinicalChunk]:
-        if not chunk_ref_codes:
-            return []
-        with (
-            self._connect() as conn,
-            conn.cursor(row_factory=self.psycopg.rows.dict_row) as cur,
-        ):
-            cur.execute(
-                "SELECT * FROM clinical_chunks WHERE chunk_ref_code = ANY(%s)",
-                (chunk_ref_codes,),
-            )
-            rows = cur.fetchall()
-        by_ref = {row["chunk_ref_code"]: row for row in rows}
-        chunks: list[ClinicalChunk] = []
-        for ref in chunk_ref_codes:
-            row = by_ref.get(ref)
-            if row:
-                chunks.append(
-                    ClinicalChunk(
-                        row["chunk_ref_code"],
-                        row["tenant_id"],
-                        row["patient_ref_code"],
-                        row["examination_ref_code"],
-                        row["chunk_type"],
-                        row["source_ref_type"],
-                        row["source_ref_code"],
-                        row["parent_ref_code"],
-                        row["date"].isoformat() if row["date"] else None,
-                        bool(row["is_abnormal"]),
-                        row["text_for_embedding"],
-                        row["content_sha256"],
-                    )
-                )
-        return chunks
 
     # ------------------------------------------------------------------
     # Entity mentions + knowledge registry

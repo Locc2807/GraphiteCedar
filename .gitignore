@@ -228,3 +228,6 @@ __marimo__/
 examinations/**
 !examinations/.gitkeep
 .opencode/
+
+# Ephemeral tests (not committed)
+tests/

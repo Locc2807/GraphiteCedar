@@ -35,3 +35,8 @@ testpaths = ["tests"]
 markers = [
     "integration: requires Docker-backed services",
 ]
+
+[dependency-groups]
+test = [
+    "pytest>=9.0.3",
+]

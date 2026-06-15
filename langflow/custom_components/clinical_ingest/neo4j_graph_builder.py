@@ -1,11 +1,13 @@
 """Neo4j graph builder: project a NormalizedClinicalBundle into Neo4j.
 
 Thin Langflow wrapper around `ingestion.neo4j_mapper.build_graph_projection`
-and `config.clients.Neo4jClient.upsert_patient_graph`.
+and `config.clients.Neo4jClient.upsert_patient_graph`. Consumes output from
+ClinicalDataParser.
 """
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from config.clients import Neo4jClient
 from config.config import get_settings
@@ -19,14 +21,14 @@ logger = logging.getLogger(__name__)
 
 class Neo4jGraphBuilder(Component):
     display_name = "Neo4j Graph Builder"
-    description = "Build a Neo4j graph projection from a NormalizedClinicalBundle and upsert it."
+    description = "Build a Neo4j graph projection from ClinicalDataParser output and upsert it."
     icon = "network"
 
     inputs = [
         DataInput(
-            name="normalized_bundle",
-            display_name="Normalized Bundle",
-            info="Normalized clinical bundle from Clinical Document Writer.",
+            name="parsed_data",
+            display_name="Parsed Data",
+            info="Output from ClinicalDataParser.",
         ),
     ]
 
@@ -39,9 +41,13 @@ class Neo4jGraphBuilder(Component):
     ]
 
     def build_graph(self) -> Data:
-        bundle = self.normalized_bundle
-        if isinstance(bundle, Data):
-            bundle = bundle.data.get("normalized_bundle")
+        payload: Any = self.parsed_data
+        bundle = None
+        if isinstance(payload, Data):
+            bundle = payload.data.get("normalized_bundle")
+        elif isinstance(payload, dict):
+            bundle = payload.get("normalized_bundle")
+
         if bundle is None:
             logger.warning("Neo4j graph builder received an empty bundle.")
             return Data(data={"nodes": 0, "relationships": 0, "warning": "empty bundle"})

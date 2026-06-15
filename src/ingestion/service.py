@@ -1,10 +1,11 @@
 """Ingestion orchestration: parse -> normalize -> chunk -> embed -> persist.
 
 Coordinates PostgreSQL (source of truth), Neo4j (patient graph), Qdrant
-(vector store), and entity detection (knowledge registry). Non-critical
-steps (Neo4j, Qdrant, entity detection) log warnings on failure instead of
-aborting the whole ingestion, so the PostgreSQL source of truth is always
-preserved.
+(vector store), and entity detection (knowledge registry). Chunks live in
+Qdrant only — PostgreSQL holds the raw artifact, the normalized bundle, and
+the ingestion run history. Non-critical steps (Neo4j, Qdrant, entity
+detection) log warnings on failure instead of aborting, so the PostgreSQL
+source of truth is always preserved.
 """
 from __future__ import annotations
 
@@ -48,9 +49,9 @@ class IngestionService:
         Steps:
           1. parse_clinical_json
           2. normalize_bundle
-          3. upsert to PostgreSQL (raw_artifact, bundle, chunks)
+          3. upsert raw_artifact + normalized_bundle to PostgreSQL
           4. build graph projection -> upsert to Neo4j
-          5. embed chunks -> upsert to Qdrant
+          5. embed chunks -> upsert to Qdrant (chunks live in Qdrant only)
           6. detect entities -> upsert to knowledge_registry
           7. return result dict with counters
         """
@@ -86,10 +87,9 @@ class IngestionService:
             # 2. Normalize
             bundle = normalize_bundle(parsed)
 
-            # 3b. Upsert normalized bundle + chunks to PostgreSQL
+            # 3b. Upsert normalized bundle to PostgreSQL
             self.postgres.upsert_normalized_bundle(bundle, file_ref_code)
             chunks = build_chunks(bundle)
-            self.postgres.upsert_chunks(chunks)
 
             # 4. Build graph projection -> Neo4j (non-fatal)
             graph = build_graph_projection(bundle)
