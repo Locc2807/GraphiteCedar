@@ -67,6 +67,13 @@ For multi-step tasks, state a brief plan:
 Strong success criteria let the LLM loop independently. Weak criteria ("make it work") require constant clarification.
 
 
+## Dependency Resolution Priority
+When integrating external services (vector stores, LLMs, embedders, databases), resolve in this order:
+1. **Langflow built-in component** — highest priority, use within Langflow flows/custom components
+2. **Langchain** — for Python code outside Langflow, prefer langchain integrations
+3. **Python SDK/library** — official client library (e.g., `openai`, `qdrant-client`)
+4. **Write custom from scratch** — last resort, only when nothing above fits
+
 ## Environment And Runtime
 - All endpoints, credentials, image versions, collection names, and model names must come from `.env`/`.env.example`; do not hard-code them in code or Compose.
 - OpenAI-compatible LLM and embedding base URLs default to `http://host.docker.internal:20128/v1`; embedding model defaults to `BAAI/bge-m3`.

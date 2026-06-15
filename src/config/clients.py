@@ -1,11 +1,20 @@
-"""Infrastructure clients: Embedding, LLM, Qdrant, Neo4j."""
+"""Infrastructure clients: Embedding, LLM, Qdrant, Neo4j.
+
+Uses official SDKs following dependency resolution priority:
+  1. Langflow built-in component  (for Langflow flows — not applicable here)
+  2. Langchain                    (for Python code)
+  3. Python SDK/library            (openai, qdrant-client, neo4j)
+  4. Write custom                  (last resort)
+
+For this module: openai SDK for Embedding/LLM (OpenAI-compatible endpoints),
+qdrant-client SDK for vector store, neo4j driver for graph (unchanged).
+"""
 from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
-
-import httpx
 
 from .models import ClinicalChunk
 from .qdrant_payload import build_qdrant_payload, make_qdrant_point_id
@@ -17,8 +26,23 @@ class ExternalServiceError(RuntimeError):
     pass
 
 
+def _openai_base_url(base_url: str) -> str:
+    """Normalize base_url for the OpenAI SDK.
+
+    The openai SDK expects the /v1 root and appends /embeddings,
+    /chat/completions etc.  Settings may provide either the /v1 root
+    or the full /v1/embeddings path — strip the suffix in that case.
+    """
+    url = base_url.rstrip("/")
+    # Strip /embeddings or /chat/completions suffixes that callers may include
+    for suffix in ("/embeddings", "/chat/completions", "/completions"):
+        if url.endswith(suffix):
+            url = url[: -len(suffix)]
+    return url
+
+
 # ============================================================================
-# Embedding Client (BGE-m3 via NVIDIA endpoint)
+# Embedding Client (BGE-m3 via NVIDIA/vLLM — OpenAI-compatible endpoint)
 # ============================================================================
 
 class EmbeddingClient:
@@ -29,35 +53,24 @@ class EmbeddingClient:
         model: str,
         *,
         timeout: float = 60.0,
-        http_client: httpx.Client | None = None,
     ):
-        self.base_url = base_url.rstrip("/")
-        self.api_key = api_key
+        from openai import OpenAI
+
         self.model = model
-        self.http = http_client or httpx.Client(timeout=timeout)
+        self._client = OpenAI(
+            base_url=_openai_base_url(base_url),
+            api_key=api_key,
+            timeout=timeout,
+        )
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        # Build URL: if base_url already ends with /embeddings, use as-is
-        if self.base_url.endswith("/embeddings"):
-            url = self.base_url
-        else:
-            url = f"{self.base_url}/embeddings"
-        response = self.http.post(
-            url,
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            },
-            json={"model": self.model, "input": texts},
-        )
-        if response.status_code >= 400:
-            raise ExternalServiceError(
-                f"embedding request failed: {response.status_code} {response.text[:500]}"
-            )
-        data = response.json().get("data", [])
-        vectors = [item["embedding"] for item in data]
+        try:
+            resp = self._client.embeddings.create(model=self.model, input=texts)
+        except Exception as exc:
+            raise ExternalServiceError(f"embedding request failed: {exc}") from exc
+        vectors = [item.embedding for item in resp.data]
         if len(vectors) != len(texts):
             raise ExternalServiceError(
                 f"embedding response length {len(vectors)} != input length {len(texts)}"
@@ -80,72 +93,38 @@ class LLMClient:
         model: str,
         *,
         timeout: float = 120.0,
-        http_client: httpx.Client | None = None,
     ):
-        self.base_url = base_url.rstrip("/")
-        self.api_key = api_key
+        from openai import OpenAI
+
         self.model = model
-        self.http = http_client or httpx.Client(timeout=timeout)
+        self._client = OpenAI(
+            base_url=_openai_base_url(base_url),
+            api_key=api_key,
+            timeout=timeout,
+        )
 
     def complete_text(self, system_prompt: str, user_prompt: str) -> str:
-        response = self.http.post(
-            f"{self.base_url}/chat/completions",
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": self.model,
-                "messages": [
+        try:
+            response = self._client.chat.completions.create(
+                model=self.model,
+                messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-                "temperature": 0,
-                "stream": False,
-            },
-        )
-        if response.status_code >= 400:
-            raise ExternalServiceError(
-                f"LLM request failed: {response.status_code} {response.text[:500]}"
+                temperature=0,
+                stream=False,
             )
-        # The endpoint may return SSE streaming chunks even when stream=false
-        raw = response.text
-        # Try parsing as a single JSON object first
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            # Handle SSE: concatenate content from all data: lines
-            content_parts = []
-            for line in raw.splitlines():
-                line = line.strip()
-                if line.startswith("data: ") and line != "data: [DONE]":
-                    try:
-                        chunk = json.loads(line[6:])
-                        delta = chunk.get("choices", [{}])[0].get("delta", {})
-                        if delta.get("content"):
-                            content_parts.append(delta["content"])
-                    except json.JSONDecodeError:
-                        continue
-            if not content_parts:
-                # Try finding a JSON object in the raw text
-                import re
-                match = re.search(r'\{.*\}', raw, re.DOTALL)
-                if match:
-                    data = json.loads(match.group())
-                else:
-                    raise ExternalServiceError(f"LLM returned unparseable response: {raw[:300]}")
-            else:
-                return "".join(content_parts).strip()
-        content = data["choices"][0]["message"].get("content")
+        except Exception as exc:
+            raise ExternalServiceError(f"LLM request failed: {exc}") from exc
+        message = response.choices[0].message
+        content = message.content
         if content is None:
-            content = data["choices"][0]["message"].get("reasoning_content")
+            content = getattr(message, "reasoning_content", None)
         if content is None:
-            raise ExternalServiceError(f"LLM returned no content: {response.text[:300]}")
+            raise ExternalServiceError("LLM returned no content")
         return content.strip()
 
     def complete_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
-        import re
-
         text = self.complete_text(system_prompt, user_prompt)
         # Strip markdown code fences if present
         stripped = text.strip()
@@ -191,7 +170,7 @@ class LLMClient:
 
 
 # ============================================================================
-# Qdrant Client (REST API)
+# Qdrant Client (official qdrant-client SDK)
 # ============================================================================
 
 class QdrantClient:
@@ -213,57 +192,58 @@ class QdrantClient:
         collection: str,
         *,
         timeout: float = 60.0,
-        http_client: httpx.Client | None = None,
     ):
-        self.url = url.rstrip("/")
+        from qdrant_client import QdrantClient as _QdrantClient
+
         self.collection = collection
-        self.http = http_client or httpx.Client(timeout=timeout)
+        self._client = _QdrantClient(url=url, timeout=timeout)
 
     def ensure_collection(self, vector_size: int = 1024) -> None:
-        check = self.http.get(f"{self.url}/collections/{self.collection}")
-        if check.status_code == 200:
-            return  # already exists
-        body = {
-            "vectors": {
-                "text_dense": {"size": vector_size, "distance": "Cosine"}
+        from qdrant_client import models
+
+        if self._client.collection_exists(self.collection):
+            return
+        self._client.create_collection(
+            collection_name=self.collection,
+            vectors_config={
+                "text_dense": models.VectorParams(
+                    size=vector_size, distance=models.Distance.COSINE
+                ),
             },
-            "sparse_vectors": {
-                "text_sparse": {"modifier": "none"}
+            sparse_vectors_config={
+                "text_sparse": models.SparseVectorParams(),
             },
-        }
-        resp = self.http.put(f"{self.url}/collections/{self.collection}", json=body)
-        if resp.status_code >= 400 and resp.status_code != 409:
-            raise ExternalServiceError(
-                f"Qdrant collection create failed: {resp.status_code} {resp.text[:300]}"
-            )
+        )
         for field in self.PAYLOAD_INDEX_FIELDS:
-            schema = "bool" if field == "is_abnormal" else "keyword"
-            if field == "date":
-                schema = "datetime"
-            self.http.put(
-                f"{self.url}/collections/{self.collection}/index",
-                json={"field_name": field, "field_schema": schema},
+            field_type = models.PayloadSchemaType.KEYWORD
+            if field == "is_abnormal":
+                field_type = models.PayloadSchemaType.BOOL
+            elif field == "date":
+                field_type = models.PayloadSchemaType.DATETIME
+            self._client.create_payload_index(
+                collection_name=self.collection,
+                field_name=field,
+                field_schema=field_type,
             )
 
     def upsert_chunks(
         self, chunks: list[ClinicalChunk], embeddings: list[list[float]]
     ) -> None:
+        from qdrant_client import models
+
         points = [
-            {
-                "id": make_qdrant_point_id(chunk.tenant_id, chunk.chunk_ref_code),
-                "vector": {"text_dense": vector},
-                "payload": build_qdrant_payload(chunk),
-            }
+            models.PointStruct(
+                id=make_qdrant_point_id(chunk.tenant_id, chunk.chunk_ref_code),
+                vector={"text_dense": vector},
+                payload=build_qdrant_payload(chunk),
+            )
             for chunk, vector in zip(chunks, embeddings, strict=True)
         ]
-        resp = self.http.put(
-            f"{self.url}/collections/{self.collection}/points?wait=true",
-            json={"points": points},
+        self._client.upsert(
+            collection_name=self.collection,
+            points=points,
+            wait=True,
         )
-        if resp.status_code >= 400:
-            raise ExternalServiceError(
-                f"Qdrant upsert failed: {resp.status_code} {resp.text[:300]}"
-            )
 
     def search(
         self,
@@ -273,40 +253,46 @@ class QdrantClient:
         chunk_types: list[str] | None = None,
         limit: int = 10,
     ) -> list[dict[str, Any]]:
-        must = []
+        from qdrant_client import models
+
+        conditions: list[models.Condition] = []
         if patient_ref_code:
-            must.append({"key": "patient_ref_code", "match": {"value": patient_ref_code}})
-        if chunk_types:
-            must.append({"key": "chunk_type", "match": {"any": chunk_types}})
-        body: dict[str, Any] = {
-            "vector": {"name": "text_dense", "vector": query_vector},
-            "limit": limit,
-            "with_payload": True,
-        }
-        if must:
-            body["filter"] = {"must": must}
-        resp = self.http.post(
-            f"{self.url}/collections/{self.collection}/points/search", json=body
-        )
-        if resp.status_code >= 400:
-            raise ExternalServiceError(
-                f"Qdrant search failed: {resp.status_code} {resp.text[:300]}"
+            conditions.append(
+                models.FieldCondition(
+                    key="patient_ref_code",
+                    match=models.MatchValue(value=patient_ref_code),
+                )
             )
-        results = resp.json().get("result", [])
+        if chunk_types:
+            conditions.append(
+                models.FieldCondition(
+                    key="chunk_type",
+                    match=models.MatchAny(any=chunk_types),
+                )
+            )
+        qfilter = models.Filter(must=conditions) if conditions else None
+        try:
+            result = self._client.query_points(
+                collection_name=self.collection,
+                query=query_vector,
+                query_filter=qfilter,
+                limit=limit,
+                with_payload=True,
+            )
+        except Exception as exc:
+            raise ExternalServiceError(f"Qdrant search failed: {exc}") from exc
         return [
             {
-                "chunk_ref_code": item.get("payload", {}).get("chunk_ref_code"),
-                "text": item.get("payload", {}).get("text", ""),
-                "score": item.get("score", 0),
-                "payload": item.get("payload", {}),
+                "chunk_ref_code": p.payload.get("chunk_ref_code"),
+                "text": p.payload.get("text", ""),
+                "score": p.score,
+                "payload": dict(p.payload) if p.payload else {},
             }
-            for item in results
+            for p in result.points
         ]
 
     def health(self) -> bool:
-        return (
-            self.http.get(f"{self.url}/collections/{self.collection}").status_code < 500
-        )
+        return self._client.collection_exists(self.collection)
 
 
 # ============================================================================
