@@ -44,11 +44,12 @@ components:
     category: Clinical RAG / Ingestion
     input:
       normalized_bundle: NormalizedClinicalBundle
+      file_ref_code: string
       ingestion_run_ref_code: string
     output:
       postgres_upsert_report: UpsertReport
-    responsibility: upsert patients, examinations, image_reports, lab_panels, lab_items, prescriptions, drug_items
-    forbidden: no Qdrant or Neo4j writes
+    responsibility: upsert patients, examinations, image_reports, lab_panels, lab_items, prescriptions, drug_items using the real file_ref_code
+    forbidden: no Qdrant or Neo4j writes; do not pass ingestion_run_ref_code as file_ref_code
 
   Neo4jClinicalGraphUpserter:
     category: Clinical RAG / Ingestion

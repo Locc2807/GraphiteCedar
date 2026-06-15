@@ -9,7 +9,6 @@ from lfx.io import DropdownInput, StrInput
 from lfx.schema.dotdict import dotdict
 from lfx.template.field.base import Output
 
-
 class NvidiaRerankComponent(LCCompressorComponent):
     display_name = "NVIDIA Rerank"
     description = "Rerank documents using the NVIDIA API."

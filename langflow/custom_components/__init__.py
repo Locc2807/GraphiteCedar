@@ -18,12 +18,21 @@ from .ingestion.abnormal_detector import AbnormalLabDetector
 from .ingestion.chunk_builder import ClinicalChunkBuilder
 from .ingestion.neo4j_graph import Neo4jClinicalGraphUpserter
 from .ingestion.qdrant_upserter import QdrantClinicalChunksUpserter
-from .ingestion.storage import PostgresRawFileWriter, PostgresClinicalUpserter, PostgresChunkFetcher
+from .ingestion.storage import (
+    PostgresRawFileWriter,
+    PostgresClinicalUpserter,
+    PostgresChunkFetcher,
+)
 from .ingestion.embedder import BgeM3Embedder
 
 # Query components
 from .query.query_router import ClinicalQueryRouter
-from .query.retrievers import PatientResolver, Neo4jClinicalRetriever, QdrantHybridRetriever
+from .query.retrievers import (
+    PatientResolver,
+    Neo4jClinicalRetriever,
+    QdrantHybridRetriever,
+)
+from .query.reranker import PromptSelector
 
 # Generation components
 from .generation.generation import HyDEGenerator, AnswerSynthesizer

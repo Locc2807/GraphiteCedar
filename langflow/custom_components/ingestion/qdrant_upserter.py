@@ -1,11 +1,16 @@
 from __future__ import annotations
 
-from clinical_rag.config import get_settings
-from clinical_rag.clients import QdrantClient
+try:
+    from clinical_rag.config import get_settings
+    from clinical_rag.clients import QdrantClient
+
+    _HAS_CLINICAL_RAG = True
+except Exception:
+    _HAS_CLINICAL_RAG = False
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output
 except Exception:
     Component = object
 
@@ -15,6 +20,13 @@ except Exception:
 
     DataInput = _Stub
     Output = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class QdrantClinicalChunksUpserter(Component):
@@ -41,10 +53,16 @@ class QdrantClinicalChunksUpserter(Component):
         )
     ]
 
-    def run(self, chunks, embeddings):
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        chunks = _unwrap(self.chunks)
+        embeddings = _unwrap(self.embeddings)
         settings = get_settings()
         qdrant_client = QdrantClient(settings.qdrant_url, settings.qdrant_collection)
         if chunks and embeddings:
             qdrant_client.ensure_collection(len(embeddings[0]))
             qdrant_client.upsert_chunks(chunks, embeddings)
+        self.status = f"Upserted {len(chunks) if chunks else 0} chunks"
         return {"upserted": len(chunks) if chunks else 0}

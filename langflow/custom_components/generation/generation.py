@@ -1,14 +1,17 @@
 from __future__ import annotations
 
-import json
+try:
+    from clinical_rag.clients import OpenAILLMClient
+    from clinical_rag.config import get_settings
+    from clinical_rag.prompting import synthesize_answer_sections
 
-from clinical_rag.clients import OpenAILLMClient
-from clinical_rag.config import get_settings
-from clinical_rag.prompting import synthesize_answer_sections
+    _HAS_CLINICAL_RAG = True
+except Exception:
+    _HAS_CLINICAL_RAG = False
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output, StrInput
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output, StrInput
 except Exception:
     Component = object
 
@@ -19,6 +22,13 @@ except Exception:
     DataInput = _Stub
     Output = _Stub
     StrInput = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class HyDEGenerator(Component):
@@ -41,15 +51,21 @@ class HyDEGenerator(Component):
     ]
     outputs = [Output(display_name="HyDE Text", name="hyde_text", method="run")]
 
-    def run(self, user_query, route_plan):
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        user_query = self.user_query
         settings = get_settings()
         llm_client = OpenAILLMClient(
             settings.openai_base_url, settings.openai_api_key, settings.hyde_model
         )
-        return llm_client.complete_text(
+        hyde_text = llm_client.complete_text(
             "Write hypothetical clinical retrieval text, not an answer.",
             user_query,
         )
+        self.status = "Generated HyDE text"
+        return hyde_text
 
 
 class AnswerSynthesizer(Component):
@@ -93,44 +109,35 @@ class AnswerSynthesizer(Component):
         Output(display_name="Citations", name="citations", method="citations"),
     ]
 
-    def answer(
-        self,
-        user_query,
-        route_plan,
-        graph_results,
-        ranked_chunks,
-        memory_facts,
-        prompt_template_name,
-    ):
-        clinical_evidence = (
-            [c.text_for_llm for c in ranked_chunks] if ranked_chunks else []
-        )
-        structured_measurements = (
-            [str(r) for r in graph_results] if graph_results else []
-        )
-        personalization_memory = [str(f) for f in memory_facts] if memory_facts else []
-        return synthesize_answer_sections(
+    def answer(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        ranked_chunks = _unwrap(getattr(self, "ranked_chunks", None)) or []
+        graph_results = _unwrap(getattr(self, "graph_results", None)) or []
+        memory_facts = _unwrap(getattr(self, "memory_facts", None)) or []
+        prompt_template_name = getattr(self, "prompt_template_name", "clinical_summary_prompt")
+        clinical_evidence = [c.text_for_llm for c in ranked_chunks]
+        structured_measurements = [str(r) for r in graph_results]
+        personalization_memory = [str(f) for f in memory_facts]
+        answer = synthesize_answer_sections(
             clinical_evidence,
             structured_measurements,
             personalization_memory,
             prompt_template_name,
         )
+        self.status = "Synthesized answer"
+        return answer
 
-    def citations(
-        self,
-        user_query,
-        route_plan,
-        graph_results,
-        ranked_chunks,
-        memory_facts,
-        prompt_template_name,
-    ):
+    def citations(self):
+        ranked_chunks = _unwrap(getattr(self, "ranked_chunks", None)) or []
+        graph_results = _unwrap(getattr(self, "graph_results", None)) or []
         citations = []
-        for chunk in ranked_chunks or []:
+        for chunk in ranked_chunks:
             citations.append(
                 {"type": "chunk", "ref": getattr(chunk, "chunk_ref_code", None)}
             )
-        for result in graph_results or []:
+        for result in graph_results:
             if isinstance(result, dict):
                 citations.append(
                     {"type": "graph", "ref": result.get("examination_ref_code")}

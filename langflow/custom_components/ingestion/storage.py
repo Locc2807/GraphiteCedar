@@ -3,12 +3,17 @@ from __future__ import annotations
 import hashlib
 import json
 
-from clinical_rag.config import get_settings
-from clinical_rag.postgres_repo import PostgresRepository
+try:
+    from clinical_rag.config import get_settings
+    from clinical_rag.postgres_repo import PostgresRepository
+
+    _HAS_CLINICAL_RAG = True
+except Exception:
+    _HAS_CLINICAL_RAG = False
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output, StrInput
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output, StrInput
 except Exception:
     Component = object
 
@@ -19,6 +24,13 @@ except Exception:
     DataInput = _Stub
     Output = _Stub
     StrInput = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class PostgresRawFileWriter(Component):
@@ -43,7 +55,11 @@ class PostgresRawFileWriter(Component):
         ),
     ]
 
-    def run(self, parsed_file):
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        parsed_file = _unwrap(self.parsed_file)
         settings = get_settings()
         repo = PostgresRepository(settings.postgres_dsn)
         raw_json = parsed_file.raw_json
@@ -67,6 +83,7 @@ class PostgresRawFileWriter(Component):
         )
         ingestion_run_ref_code = f"RUN:{file_ref_code}"
         repo.create_ingestion_run(ingestion_run_ref_code, file_ref_code)
+        self.status = f"Saved raw file {file_ref_code}"
         return {
             "file_ref_code": file_ref_code,
             "ingestion_run_ref_code": ingestion_run_ref_code,
@@ -86,9 +103,15 @@ class PostgresClinicalUpserter(Component):
             info="Normalized clinical bundle.",
         ),
         StrInput(
+            name="file_ref_code",
+            display_name="File Ref Code",
+            info="File reference code from Postgres Raw File Writer.",
+        ),
+        StrInput(
             name="ingestion_run_ref_code",
             display_name="Ingestion Run Ref Code",
             info="Reference code for the ingestion run.",
+            required=False,
         ),
     ]
     outputs = [
@@ -99,10 +122,16 @@ class PostgresClinicalUpserter(Component):
         )
     ]
 
-    def run(self, normalized_bundle, ingestion_run_ref_code):
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        normalized_bundle = _unwrap(self.normalized_bundle)
+        file_ref_code = _unwrap(self.file_ref_code)
         settings = get_settings()
         repo = PostgresRepository(settings.postgres_dsn)
-        repo.upsert_normalized_bundle(normalized_bundle, ingestion_run_ref_code)
+        repo.upsert_normalized_bundle(normalized_bundle, file_ref_code)
+        self.status = f"Upserted bundle for {normalized_bundle.patient_ref_code}"
         return {
             "upserted": True,
             "bundle_patient_ref_code": normalized_bundle.patient_ref_code,
@@ -124,7 +153,13 @@ class PostgresChunkFetcher(Component):
     ]
     outputs = [Output(display_name="Chunks", name="chunks", method="run")]
 
-    def run(self, chunk_ref_codes):
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        chunk_ref_codes = _unwrap(self.chunk_ref_codes)
         settings = get_settings()
         repo = PostgresRepository(settings.postgres_dsn)
-        return repo.fetch_chunks(chunk_ref_codes)
+        chunks = repo.fetch_chunks(chunk_ref_codes)
+        self.status = f"Fetched {len(chunks)} chunks"
+        return chunks

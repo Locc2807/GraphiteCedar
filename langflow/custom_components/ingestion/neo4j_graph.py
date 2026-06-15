@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from clinical_rag.config import get_settings
-from clinical_rag.neo4j_mapper import build_graph_projection
-from clinical_rag.clients import Neo4jClient
+try:
+    from clinical_rag.config import get_settings
+    from clinical_rag.neo4j_mapper import build_graph_projection
+    from clinical_rag.clients import Neo4jClient
+
+    _HAS_CLINICAL_RAG = True
+except Exception:
+    _HAS_CLINICAL_RAG = False
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output
 except Exception:
     Component = object
 
@@ -16,6 +21,13 @@ except Exception:
 
     DataInput = _Stub
     Output = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class Neo4jClinicalGraphUpserter(Component):
@@ -37,13 +49,18 @@ class Neo4jClinicalGraphUpserter(Component):
         )
     ]
 
-    def run(self, normalized_bundle):
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        normalized_bundle = _unwrap(self.normalized_bundle)
         settings = get_settings()
         graph = build_graph_projection(normalized_bundle)
         neo4j_client = Neo4jClient(
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
         )
         neo4j_client.upsert_graph(graph)
+        self.status = f"Upserted {len(graph.nodes)} nodes, {len(graph.relationships)} rels"
         return {
             "upserted_nodes": len(graph.nodes),
             "upserted_rels": len(graph.relationships),

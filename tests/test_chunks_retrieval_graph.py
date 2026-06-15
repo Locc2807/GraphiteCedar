@@ -421,3 +421,54 @@ def test_postgres_stores_qdrant_point_id_as_uuid_not_chunk_ref(real_patient_file
     assert str(parsed) == qdrant_point_id, (
         f"qdrant_point_id must be a valid UUID string; got {qdrant_point_id!r}"
     )
+
+
+def test_qdrant_upsert_is_idempotent_for_duplicate_chunks(real_patient_file):
+    """Re-upserting the same chunks must use identical point IDs so Qdrant updates
+    existing points instead of creating duplicates.
+    """
+    bundle = normalize_bundle(
+        parse_clinical_json(real_patient_file.read_bytes(), real_patient_file.name)
+    )
+    chunks = build_chunks(bundle)[:3]
+
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(
+            (
+                request.method,
+                str(request.url),
+                json.loads(request.content) if request.content else None,
+            )
+        )
+        return httpx.Response(200, json={"result": {"operation_id": 1}})
+
+    client = QdrantClient(
+        "http://qdrant.test",
+        "clinical_chunks",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    embeddings = [[0.1, 0.2] for _ in chunks]
+    client.upsert_chunks(chunks, embeddings)
+    client.upsert_chunks(chunks, embeddings)
+
+    upserts = [
+        body
+        for method, url, body in requests
+        if method == "PUT"
+        and url.endswith("/collections/clinical_chunks/points?wait=true")
+    ]
+    assert len(upserts) == 2, "Expected two upsert calls for duplicate ingestion"
+
+    first_ids = [point["id"] for point in upserts[0]["points"]]
+    second_ids = [point["id"] for point in upserts[1]["points"]]
+
+    assert first_ids == second_ids, (
+        "Duplicate chunk upserts must reuse deterministic point IDs; "
+        f"first={first_ids}, second={second_ids}"
+    )
+    assert len(set(first_ids)) == len(first_ids), (
+        "Point IDs within a single upsert must be unique"
+    )

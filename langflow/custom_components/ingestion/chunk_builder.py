@@ -1,10 +1,15 @@
 from __future__ import annotations
 
-from clinical_rag.chunks import build_chunks
+try:
+    from clinical_rag.chunks import build_chunks
+
+    _HAS_CLINICAL_RAG = True
+except Exception:
+    _HAS_CLINICAL_RAG = False
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output
 except Exception:
     Component = object
 
@@ -14,6 +19,13 @@ except Exception:
 
     DataInput = _Stub
     Output = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class ClinicalChunkBuilder(Component):
@@ -31,5 +43,11 @@ class ClinicalChunkBuilder(Component):
     ]
     outputs = [Output(display_name="Chunks", name="chunks", method="run")]
 
-    def run(self, normalized_bundle):
-        return build_chunks(normalized_bundle)
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        normalized_bundle = _unwrap(self.normalized_bundle)
+        chunks = build_chunks(normalized_bundle)
+        self.status = f"Built {len(chunks)} chunks"
+        return chunks

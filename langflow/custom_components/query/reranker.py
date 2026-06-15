@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output
 except Exception:
     Component = object
 
@@ -12,6 +12,13 @@ except Exception:
 
     DataInput = _Stub
     Output = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class PromptSelector(Component):
@@ -36,8 +43,9 @@ class PromptSelector(Component):
         ),
     ]
 
-    def prompt_template_name(self, route_plan):
-        return route_plan.prompt_name
+    def prompt_template_name(self):
+        route_plan = _unwrap(self.route_plan)
+        return getattr(route_plan, "prompt_name", "clinical_summary_prompt")
 
-    def prompt_inputs(self, route_plan):
+    def prompt_inputs(self):
         return {}

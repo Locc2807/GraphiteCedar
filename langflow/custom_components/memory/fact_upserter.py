@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from clinical_rag.clients import Neo4jClient
-from clinical_rag.config import get_settings
-from clinical_rag.postgres_repo import PostgresRepository
+try:
+    from clinical_rag.clients import Neo4jClient
+    from clinical_rag.config import get_settings
+    from clinical_rag.postgres_repo import PostgresRepository
+
+    _HAS_CLINICAL_RAG = True
+except Exception:
+    _HAS_CLINICAL_RAG = False
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output
 except Exception:
     Component = object
 
@@ -16,6 +21,13 @@ except Exception:
 
     DataInput = _Stub
     Output = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class FactNodeUpserter(Component):
@@ -39,7 +51,11 @@ class FactNodeUpserter(Component):
         )
     ]
 
-    def run(self, fact_candidates):
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        fact_candidates = _unwrap(self.fact_candidates)
         settings = get_settings()
         repo = PostgresRepository(settings.postgres_dsn)
         neo4j_client = Neo4jClient(
@@ -47,4 +63,5 @@ class FactNodeUpserter(Component):
         )
         repo.upsert_patient_facts(fact_candidates)
         neo4j_client.upsert_fact_nodes(fact_candidates)
+        self.status = f"Upserted {len(fact_candidates)} facts"
         return {"facts_upserted": len(fact_candidates)}

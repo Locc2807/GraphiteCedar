@@ -1,10 +1,15 @@
 from __future__ import annotations
 
-from clinical_rag.router import route_query
+try:
+    from clinical_rag.router import route_query
+
+    _HAS_CLINICAL_RAG = True
+except Exception:
+    _HAS_CLINICAL_RAG = False
 
 try:
-    from langflow.custom import Component
-    from langflow.io import DataInput, Output, StrInput
+    from lfx.custom import Component
+    from lfx.io import DataInput, Output, StrInput
 except Exception:
     Component = object
 
@@ -15,6 +20,13 @@ except Exception:
     DataInput = _Stub
     Output = _Stub
     StrInput = _Stub
+
+
+def _unwrap(value):
+    if hasattr(value, "data") and isinstance(value.data, dict):
+        if "value" in value.data:
+            return value.data["value"]
+    return value
 
 
 class ClinicalQueryRouter(Component):
@@ -44,5 +56,13 @@ class ClinicalQueryRouter(Component):
     ]
     outputs = [Output(display_name="Route Plan", name="route_plan", method="run")]
 
-    def run(self, user_query, patient_ref_code=None, chat_context=None):
-        return route_query(user_query, patient_ref_code, chat_context)
+    def run(self):
+        if not _HAS_CLINICAL_RAG:
+            msg = "clinical_rag package not available"
+            raise ImportError(msg)
+        user_query = self.user_query
+        patient_ref_code = getattr(self, "patient_ref_code", None)
+        chat_context = _unwrap(getattr(self, "chat_context", None))
+        route = route_query(user_query, patient_ref_code, chat_context)
+        self.status = f"Routed to {route.intent}"
+        return route

@@ -18,8 +18,8 @@ class QueryPipeline:
         router_llm,
         reranker_llm,
         fact_llm,
-        *args,
-        **kwargs,
+        answer_llm=None,
+        neo4j=None,
     ):
         self.postgres = postgres
         self.qdrant = qdrant
@@ -27,17 +27,8 @@ class QueryPipeline:
         self.router_llm = router_llm
         self.reranker_llm = reranker_llm
         self.fact_llm = fact_llm
-        self.answer_llm = kwargs.get("answer_llm")
-        self.neo4j = kwargs.get("neo4j")
-        for arg in args:
-            if arg is None:
-                continue
-            if hasattr(arg, "complete_text") and not hasattr(arg, "upsert_fact_nodes"):
-                if self.answer_llm is None:
-                    self.answer_llm = arg
-            elif hasattr(arg, "upsert_fact_nodes"):
-                if self.neo4j is None:
-                    self.neo4j = arg
+        self.answer_llm = answer_llm
+        self.neo4j = neo4j
 
     def _route(self, query: str, patient_ref_code: str | None) -> RoutePlan:
         deterministic = route_query(query, patient_ref_code)
@@ -54,7 +45,7 @@ class QueryPipeline:
                 "ref",
             ]
         )
-        if exact:
+        if exact or self.router_llm is None:
             return deterministic
         try:
             data = self.router_llm.complete_json("Return RoutePlan JSON only.", query)
@@ -145,6 +136,7 @@ class QueryPipeline:
                     {
                         "chunk_ref_code": chunk.chunk_ref_code,
                         "score": None,
+                        "reranker_fallback": True,
                         "text_for_llm": chunk.text_for_llm,
                         "metadata": {
                             "chunk_type": chunk.chunk_type,
@@ -197,10 +189,10 @@ class QueryPipeline:
                 f"Clinical evidence:\n"
                 + "\n".join(f"- {line}" for line in clinical_lines)
                 + "\n\n"
-                f"Structured measurements:\n"
+                "Structured measurements:\n"
                 + "\n".join(f"- {line}" for line in structured_lines)
                 + "\n\n"
-                f"Personalization memory (not clinical evidence):\n"
+                "Personalization memory (not clinical evidence):\n"
                 + "\n".join(f"- {line}" for line in memory_lines)
                 + "\n\n"
                 f"Model interpretation: {interpretation}"

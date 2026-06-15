@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from clinical_rag.clients import ExternalServiceError
-from clinical_rag.models import ClinicalChunk, RoutePlan
+from clinical_rag.models import ClinicalChunk
 from clinical_rag.query_pipeline import QueryPipeline
 from tests.test_e2e_service_contracts import (
     DeterministicLLM,
@@ -257,24 +257,14 @@ def test_reranker_fallback_is_explicit_when_model_unavailable():
     pipeline = QueryPipeline(pg, qdrant, embedder, router_llm, reranker_llm, fact_llm)
     result = pipeline.answer("Tóm tắt bệnh gan", patient_ref_code="DR180001474")
 
-    # The fallback must be explicit: either a log entry, a marker in the
-    # evidence, or an exception.  Silent default score=0.5 is not acceptable.
-    for ev in result["evidence"]:
-        assert ev.get("reranker_fallback") is not True, (
-            "Fallback marker should not be present when reranker works; "
-            "this assertion documents the expected contract."
-        )
-
-    # The real assertion: when the reranker fails, the evidence must indicate
-    # that a fallback occurred, not silently pretend the score is legitimate.
-    # Because production silently swallows the error, this test will fail
-    # until the pipeline raises, logs, or marks the fallback explicitly.
-    assert any(
+    # When the reranker fails, every evidence item must carry an explicit
+    # fallback marker so callers know the scores were not computed.
+    assert all(
         ev.get("reranker_fallback") is True or ev.get("score") is None
         for ev in result["evidence"]
     ), (
-        "Reranker failure must produce an explicit fallback indicator "
-        "(reranker_fallback=True or missing score), not a silent default 0.5."
+        "Every evidence item should indicate reranker fallback "
+        "(reranker_fallback=True or score=None), not a silent default 0.5."
     )
 
 
@@ -391,11 +381,16 @@ def test_fact_extraction_upserts_fact_nodes_to_neo4j():
     )
     reranker_llm = SpyLLM()
 
-    # Production QueryPipeline does not accept neo4j, so the constructor call
-    # will raise TypeError until the signature is updated.
+    # QueryPipeline now accepts neo4j as an explicit keyword parameter.
     try:
         pipeline = QueryPipeline(
-            pg, qdrant, embedder, router_llm, reranker_llm, fact_llm, neo4j
+            pg,
+            qdrant,
+            embedder,
+            router_llm,
+            reranker_llm,
+            fact_llm,
+            neo4j=neo4j,
         )
     except TypeError as exc:
         pytest.fail(
@@ -467,10 +462,16 @@ def test_structured_retrieval_uses_neo4j_for_exact_numeric_timeline_queries():
     reranker_llm = SpyLLM()
     fact_llm = SpyLLM(json_response={"facts": []})
 
-    # Production QueryPipeline does not accept neo4j.
+    # QueryPipeline now accepts neo4j as an explicit keyword parameter.
     try:
         pipeline = QueryPipeline(
-            pg, qdrant, embedder, router_llm, reranker_llm, fact_llm, neo4j
+            pg,
+            qdrant,
+            embedder,
+            router_llm,
+            reranker_llm,
+            fact_llm,
+            neo4j=neo4j,
         )
     except TypeError as exc:
         pytest.fail(
