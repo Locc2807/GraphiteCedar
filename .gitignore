@@ -227,3 +227,4 @@ __marimo__/
 
 examinations/**
 !examinations/.gitkeep
+.opencode/
