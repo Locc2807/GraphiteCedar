@@ -7,6 +7,15 @@ description: Use when building, editing, or debugging Langflow flows. Triggers i
 
 Build and edit Langflow flows via the `langflow` MCP server (shipped as `lfx-mcp`, 32 tools, version `1.28.0`). The server connects to a live Langflow REST API at `LANGFLOW_SERVER_URL` (default `http://localhost:7860`) using `LANGFLOW_API_KEY`. All flow mutations are GET → modify → PATCH on the server — no in-memory state in the client.
 
+## Auth
+
+`login` is **only required when `LANGFLOW_API_KEY` is NOT set**. In this project, `LANGFLOW_API_KEY` lives in `.env` (e.g. `LANGFLOW_API_KEY=sk-...`) and is injected as the MCP server's env via `mcp.json`. The MCP server passes it on every request, so **skip `login` entirely** — calling it with arbitrary username/password returns `401` and wastes a round-trip.
+
+When auth fails unexpectedly:
+1. First check the MCP server env vars (`LANGFLOW_API_KEY`, `LANGFLOW_SERVER_URL`) — not the server's user database.
+2. If the API key is missing/empty, set it in `.env` and restart the MCP server process (Claude Desktop: quit and relaunch; opencode: restart session).
+3. To test auth outside the MCP, `curl http://localhost:17860/api/v1/auto_login` returns a fresh JWT only when `LANGFLOW_AUTO_LOGIN=true`; with the v1.5 API-key requirement, this endpoint returns `403` unless `LANGFLOW_SKIP_AUTH_AUTO_LOGIN=true`. Use the static API key instead.
+
 ## Tools (32 total)
 
 Discovery:

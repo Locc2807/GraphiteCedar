@@ -5,7 +5,8 @@ Input là file JSON structured theo `clinical_json_schema.json`. Mỗi file là 
 
 Luồng:
 `Patient JSON file -> PostgreSQL canonical tables -> Qdrant searchable chunks -> Neo4j patient projection`
-và một luồng tách biệt:
+
+và một luồng tách biệt (nằm trong cùng 1 flow nhưng không nối với nhau)
 `External medical knowledge -> Neo4j medical knowledge graph`
 
 ### Nguyên tắc dữ liệu
