@@ -1,9 +1,6 @@
 services:
   api:
     build: .
-    env_file:
-      - path: .env
-        required: false
     environment:
       PYTHONPATH: /app/src
       POSTGRES_DSN: ${POSTGRES_DSN:-postgresql://app:app@postgres:5432/graph_rag}
@@ -20,7 +17,7 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
       RERANKER_BASE_URL: ${RERANKER_BASE_URL:-http://host.docker.internal:20218/v1}
       RERANKER_API_KEY: ${RERANKER_API_KEY:-placeholder}
-      RERANKER_MODEL: ${RERANKER_MODEL:-placeholder-reranker-or-llm}
+      RERANKER_MODEL: ${RERANKER_MODEL:-placeholder-reranker}
       FACT_EXTRACTOR_MODEL: ${FACT_EXTRACTOR_MODEL:-placeholder-small-llm}
       ROUTER_MODEL: ${ROUTER_MODEL:-placeholder-small-llm}
       HYDE_MODEL: ${HYDE_MODEL:-placeholder-small-llm}
@@ -32,24 +29,23 @@ services:
       LANGFLOW_USE_FLOW_FOR_INGEST: ${LANGFLOW_USE_FLOW_FOR_INGEST:-false}
       EXAMINATIONS_DIR: ${EXAMINATIONS_DIR:-/app/examinations}
       ENABLE_STARTUP_INGEST: ${ENABLE_STARTUP_INGEST:-false}
+      HYBRID_SEARCH_ENABLED: ${HYBRID_SEARCH_ENABLED:-false}
       TENANT_ID: ${TENANT_ID:-default}
     ports:
       - "${API_HOST_PORT:-8000}:8000"
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
       neo4j:
         condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
   postgres:
-    image: postgres:${POSTGRES_VERSION:-16}
-    env_file:
-      - path: .env
-        required: false
+    image: postgres:${POSTGRES_VERSION:-17.10}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-graph_rag}
       POSTGRES_USER: ${POSTGRES_USER:-app}
@@ -65,17 +61,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   qdrant:
-    image: qdrant/qdrant:${QDRANT_VERSION:-latest}
+    image: qdrant/qdrant:${QDRANT_VERSION:-v1.18.2}
     ports:
-      - "${QDRANT_HTTP_HOST_PORT:-6333}:6333"
-      - "${QDRANT_GRPC_HOST_PORT:-6334}:6334"
+      - "127.0.0.1:${QDRANT_HTTP_HOST_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_HOST_PORT:-6334}:6334"
     volumes:
       - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:6333/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
 
   neo4j:
-    image: neo4j:${NEO4J_VERSION:-5}
+    image: neo4j:${NEO4J_VERSION:-5-community-trixie}
     environment:
       NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-password}
       NEO4J_server_memory_heap_initial__size: ${NEO4J_HEAP_INITIAL:-512m}
@@ -92,12 +95,10 @@ services:
       interval: 10s
       timeout: 10s
       retries: 10
+    restart: unless-stopped
 
   langflow:
-    image: langflowai/langflow:${LANGFLOW_VERSION:-latest}
-    env_file:
-      - path: .env
-        required: false
+    image: langflowai/langflow:${LANGFLOW_VERSION:-1.10.0}
     environment:
       LANGFLOW_HOST: 0.0.0.0
       LANGFLOW_PORT: 7860
@@ -105,10 +106,12 @@ services:
       LANGFLOW_CONFIG_DIR: /app/langflow
       LANGFLOW_COMPONENTS_PATH: /app/custom_components
       LANGFLOW_AUTO_LOGIN: ${LANGFLOW_AUTO_LOGIN:-true}
+      LANGFLOW_SUPERUSER: ${LANGFLOW_SUPERUSER:-}
+      LANGFLOW_SUPERUSER_PASSWORD: ${LANGFLOW_SUPERUSER_PASSWORD:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
-      API_BASE_URL: http://api:8000
+      API_BASE_URL: ${API_BASE_URL:-http://api:8000}
       PYTHONPATH: /app/custom_components:/app/src
     ports:
       - "127.0.0.1:${LANGFLOW_HOST_PORT:-17860}:7860"
@@ -116,13 +119,14 @@ services:
       - langflow-data:/app/langflow
       - ./langflow/custom_components:/app/custom_components
       - ./src:/app/src:ro
-    # Note: custom components are in /app/custom_components/clinical_rag/
+    command: langflow run
     depends_on:
       postgres:
         condition: service_healthy
       api:
         condition: service_started
-    extra_hosts:
+    restart: unless-stopped
+    extra_hosts: 
       - "host.docker.internal:host-gateway"
 
 volumes:

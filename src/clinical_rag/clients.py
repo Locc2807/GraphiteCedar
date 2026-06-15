@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 import httpx
@@ -8,12 +9,14 @@ import httpx
 from .models import ClinicalChunk, FactCandidate
 from .qdrant_payload import build_qdrant_payload, make_qdrant_point_id
 
+logger = logging.getLogger(__name__)
+
 
 class ExternalServiceError(RuntimeError):
     pass
 
 
-class OpenAIEmbeddingClient:
+class EmbeddingClient:
     def __init__(
         self,
         base_url: str,
@@ -28,7 +31,7 @@ class OpenAIEmbeddingClient:
         self.model = model
         self.http = http_client or httpx.Client(timeout=timeout)
 
-    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    def embed_texts(self, texts: list[str], mode: str = "dense") -> list[list[float]]:
         if not texts:
             return []
         response = self.http.post(
@@ -84,15 +87,65 @@ class OpenAILLMClient:
             raise ExternalServiceError(
                 f"LLM request failed: {response.status_code} {response.text}"
             )
-        return response.json()["choices"][0]["message"]["content"]
+        raw = response.text
+        # Some endpoints append SSE data markers after the JSON object
+        if "data: [DONE]" in raw:
+            raw = raw[: raw.index("data: [DONE]")].strip().rstrip(",")
+        # Also strip leading data: prefix lines that sometimes appear before JSON
+        lines = []
+        for line in raw.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("data: ") and stripped != "data: [DONE]":
+                # Try to extract JSON after data: prefix
+                json_part = stripped[6:]
+                if json_part.startswith("{"):
+                    lines.append(json_part)
+                    continue
+            lines.append(line)
+        raw = "\n".join(lines)
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            # Last resort: try regex to find a JSON object
+            import re
+            match = re.search(r"\{.*\}", raw, re.DOTALL)
+            if match:
+                data = json.loads(match.group())
+            else:
+                raise ExternalServiceError(
+                    f"LLM returned non-JSON: {raw[:300]}"
+                )
+        content = data["choices"][0]["message"].get("content")
+        # Some reasoning models put the response in reasoning_content instead of content
+        if content is None:
+            content = data["choices"][0]["message"].get("reasoning_content")
+            if content is None:
+                content = data["choices"][0]["message"].get("reasoning")
+        if content is None:
+            raise ExternalServiceError(
+                f"LLM returned no content in message: {raw[:300]}"
+            )
+        return content.strip()
 
     def complete_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         text = self.complete_text(system_prompt, user_prompt)
+        # Strip markdown code block fences if present
+        stripped = text.strip()
+        if stripped.startswith("```"):
+            # Remove opening fence (e.g. ```json or ```)
+            first_newline = stripped.find("\n")
+            if first_newline != -1:
+                stripped = stripped[first_newline + 1 :]
+            # Remove closing fence
+            closing = stripped.rfind("```")
+            if closing != -1:
+                stripped = stripped[:closing]
+            stripped = stripped.strip()
         try:
-            return json.loads(text)
+            return json.loads(stripped)
         except json.JSONDecodeError as exc:
             raise ExternalServiceError(
-                f"LLM returned invalid JSON: {text[:200]}"
+                f"LLM returned invalid JSON: {text[:300]}"
             ) from exc
 
 
@@ -122,12 +175,24 @@ class QdrantClient:
         self.http = http_client or httpx.Client(timeout=timeout)
 
     def ensure_collection(self, vector_size: int) -> None:
-        body = {"vectors": {"size": vector_size, "distance": "Cosine"}}
+        # Check if collection already exists
+        check_response = self.http.get(f"{self.url}/collections/{self.collection}")
+        if check_response.status_code == 200:
+            # Collection exists, skip creation and index creation
+            return
+        
+        # Create collection with both dense and sparse vectors for hybrid search
+        body = {
+            "vectors": {"size": vector_size, "distance": "Cosine"},
+            "sparse_vectors": {"sparse": {}}
+        }
         response = self.http.put(f"{self.url}/collections/{self.collection}", json=body)
         if response.status_code >= 400 and response.status_code != 409:
             raise ExternalServiceError(
                 f"Qdrant collection create failed: {response.status_code} {response.text}"
             )
+        
+        # Only create payload indexes if we just created the collection
         for field in self.PAYLOAD_INDEX_FIELDS:
             schema = "bool" if field == "is_abnormal" else "keyword"
             self.http.put(
@@ -353,6 +418,27 @@ class Neo4jClient:
                     ref_code=ref_code,
                     props=fact.__dict__ | {"ref_code": ref_code, "status": "active"},
                 )
+
+    def latest_graph_evidence(
+        self, patient_ref_code: str | None, route_plan: Any = None
+    ) -> list[dict[str, Any]]:
+        """Return recent encounter metadata from Neo4j for structured evidence.
+
+        Matches the same interface as ``PostgresRepository.latest_graph_evidence``
+        so the two can be used interchangeably in the query pipeline.
+        """
+        if not patient_ref_code:
+            return []
+        with self._driver().session() as session:
+            result = session.run(
+                "MATCH (e:Encounter) "
+                "WHERE e.patient_ref_code = $prc "
+                "RETURN e.ref_code AS examination_ref_code, "
+                "       e.date AS date_of_examination "
+                "ORDER BY e.date DESC LIMIT 5",
+                prc=patient_ref_code,
+            )
+            return [record.data() for record in result]
 
     def health(self) -> bool:
         with self._driver().session() as session:

@@ -54,7 +54,9 @@
         "action_name": {"type": ["string", "null"]},
         "request": {"type": ["string", "null"]},
         "summary": {"type": ["string", "null"]},
-        "image_links": {"type": ["array", "null"]}
+        "image_links": {"type": ["array", "null"],
+          "items": {"type": "string"}
+        }
       }
     },
     "test_panel": {

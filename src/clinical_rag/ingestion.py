@@ -94,11 +94,24 @@ class IngestionService:
                 error_message=str(exc),
                 counters={},
             )
-            raise
+            return {
+                "file_ref_code": file_ref_code,
+                "ingestion_run_ref_code": ingestion_run_ref_code,
+                "patient_ref_code": patient_ref_code if parsed else None,
+                "status": "failed",
+                "error": str(exc),
+            }
 
     def ingest_directory(self, directory: str | Path) -> list[dict[str, Any]]:
         path = Path(directory)
         runs = []
         for file_path in sorted(path.glob("*.json")):
-            runs.append(self.ingest_file(file_path.read_bytes(), file_path.name))
+            try:
+                runs.append(self.ingest_file(file_path.read_bytes(), file_path.name))
+            except Exception as exc:
+                runs.append({
+                    "file": file_path.name,
+                    "status": "failed",
+                    "error": str(exc),
+                })
         return runs

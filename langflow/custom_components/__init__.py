@@ -32,7 +32,7 @@ from .query.retrievers import (
     Neo4jClinicalRetriever,
     QdrantHybridRetriever,
 )
-from .query.reranker import PromptSelector
+from .query.prompt_selector import PromptSelector
 
 # Generation components
 from .generation.generation import HyDEGenerator, AnswerSynthesizer

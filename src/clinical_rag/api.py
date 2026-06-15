@@ -7,9 +7,9 @@ from typing import Any
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
 from .clients import (
+    EmbeddingClient,
     LangflowClient,
     Neo4jClient,
-    OpenAIEmbeddingClient,
     OpenAILLMClient,
     QdrantClient,
 )
@@ -21,7 +21,7 @@ from .query_pipeline import QueryPipeline
 
 def build_services(settings: Settings):
     postgres = PostgresRepository(settings.postgres_dsn)
-    embedder = OpenAIEmbeddingClient(
+    embedder = EmbeddingClient(
         settings.embedding_base_url,
         settings.embedding_api_key,
         settings.embedding_model,
@@ -177,11 +177,14 @@ def create_app(
                 "memory_used": result.get("memory_used", []),
                 "flow_id": settings.langflow_chat_flow_id,
             }
-        return app.state.query_pipeline.answer(
-            payload["query"],
-            payload.get("patient_ref_code"),
-            payload.get("session_ref_code"),
-        )
+        try:
+            return app.state.query_pipeline.answer(
+                payload["query"],
+                payload.get("patient_ref_code"),
+                payload.get("session_ref_code"),
+            )
+        except Exception as exc:
+            raise HTTPException(500, f"Query pipeline error: {str(exc)}") from exc
 
     @app.get("/api/v1/flows")
     def list_flows() -> dict[str, Any]:

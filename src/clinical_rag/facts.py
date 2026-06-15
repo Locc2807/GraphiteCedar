@@ -76,7 +76,12 @@ def fact_candidates_from_llm_json(
     patient_ref_code: str, payload: dict, source_ref_code: str
 ) -> list[FactCandidate]:
     facts: list[FactCandidate] = []
-    for item in payload.get("facts", []):
+    raw_facts = payload.get("facts", [])
+    if not isinstance(raw_facts, list):
+        return facts
+    for item in raw_facts:
+        if not isinstance(item, dict):
+            continue
         fact_type = item.get("fact_type")
         if fact_type not in ALLOWED_FACT_TYPES:
             continue

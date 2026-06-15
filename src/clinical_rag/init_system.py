@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .clients import Neo4jClient, OpenAIEmbeddingClient, QdrantClient
+from .clients import EmbeddingClient, Neo4jClient, QdrantClient
 from .config import Settings, get_settings
 
 
@@ -49,7 +49,7 @@ def initialize_system(
     finally:
         neo4j.close()
 
-    embedder = OpenAIEmbeddingClient(
+    embedder = EmbeddingClient(
         settings.embedding_base_url,
         settings.embedding_api_key,
         settings.embedding_model,

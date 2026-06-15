@@ -1,8 +1,7 @@
-# SKILL: Medical Patient Data Generation
-
-## Purpose
-
-Generate realistic, clinically-coherent Vietnamese medical patient examination records in JSON format for the medical RAG (Retrieval Augmented Generation) system. This skill ensures each patient dataset maintains temporal consistency, disease progression logic, and proper schema compliance for downstream ingestion and analysis.
+---
+name: mediacal-patient-data-generation
+description: Generate realistic, clinically-coherent Vietnamese medical patient examination records in JSON format for the medical RAG (Retrieval Augmented Generation) system. This skill ensures each patient dataset maintains temporal consistency, disease progression logic, and proper schema compliance for downstream ingestion and analysis.
+---
 
 ## When to Use
 

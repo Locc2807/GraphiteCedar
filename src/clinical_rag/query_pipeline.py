@@ -1,12 +1,34 @@
 from __future__ import annotations
 
 import hashlib
+import logging
+from pathlib import Path
 from typing import Any
 
 from .facts import fact_candidates_from_llm_json
 from .models import RoutePlan
 from .prompting import synthesize_answer_sections
 from .router import route_query
+
+logger = logging.getLogger(__name__)
+
+_ROUTER_SYSTEM_PROMPT = "Return RoutePlan JSON only."
+_FACT_EXTRACTOR_PROMPT = "Extract durable personalization facts JSON with facts array."
+_base = Path(__file__).resolve().parent.parent.parent / "prompts"
+
+_rp = _base / "router_schema_prompt.md"
+if _rp.exists():
+    _ROUTER_SYSTEM_PROMPT = _rp.read_text(encoding="utf-8")
+    logger.info("Loaded router schema prompt from %s", _rp)
+else:
+    logger.warning("Router schema prompt not found at %s", _rp)
+
+_fp = _base / "fact_extractor_prompt.md"
+if _fp.exists():
+    _FACT_EXTRACTOR_PROMPT = _fp.read_text(encoding="utf-8")
+    logger.info("Loaded fact extractor prompt from %s", _fp)
+else:
+    logger.warning("Fact extractor prompt not found at %s", _fp)
 
 
 class QueryPipeline:
@@ -32,23 +54,11 @@ class QueryPipeline:
 
     def _route(self, query: str, patient_ref_code: str | None) -> RoutePlan:
         deterministic = route_query(query, patient_ref_code)
-        exact = any(
-            token in query.lower()
-            for token in [
-                "hba1c",
-                "alt",
-                "ast",
-                "ggt",
-                "mới nhất",
-                "latest",
-                "ngày",
-                "ref",
-            ]
-        )
-        if exact or self.router_llm is None:
+        # Always try LLM routing first, fall back to deterministic only if LLM fails
+        if self.router_llm is None:
             return deterministic
         try:
-            data = self.router_llm.complete_json("Return RoutePlan JSON only.", query)
+            data = self.router_llm.complete_json(_ROUTER_SYSTEM_PROMPT, query)
             return RoutePlan(
                 intent=data.get("intent", deterministic.intent),
                 patient_ref_code=data.get("patient_ref_code") or patient_ref_code,
@@ -64,7 +74,8 @@ class QueryPipeline:
                 confidence=float(data.get("confidence", 0.5)),
                 reasoning_summary=data.get("reasoning_summary", "LLM structured route"),
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("LLM routing failed, falling back to deterministic: %s", exc)
             return deterministic
 
     def _generate_hyde(self, query: str, route: RoutePlan) -> str:
@@ -82,7 +93,8 @@ class QueryPipeline:
                 "You are a medical retrieval assistant. Generate a concise, clinically accurate paragraph that would be found in a patient record and directly answers the user's query. Use the same language as the query. Output only the paragraph, no explanation.",
                 query,
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("HyDE generation failed, using raw query: %s", exc)
             return query
 
     def _extract_facts(
@@ -92,7 +104,7 @@ class QueryPipeline:
             return []
         try:
             data = self.fact_llm.complete_json(
-                "Extract durable personalization facts JSON with facts array.", query
+                _FACT_EXTRACTOR_PROMPT, query
             )
             facts = fact_candidates_from_llm_json(
                 patient_ref_code,
@@ -104,7 +116,8 @@ class QueryPipeline:
                 if self.neo4j is not None:
                     self.neo4j.upsert_fact_nodes(facts)
             return facts
-        except Exception:
+        except Exception as exc:
+            logger.warning("Fact extraction failed: %s", exc)
             return []
 
     def _rank(self, query: str, chunks) -> list[dict[str, Any]]:
@@ -126,7 +139,8 @@ class QueryPipeline:
                 item["chunk_ref_code"]: item
                 for item in (data if isinstance(data, list) else data.get("ranked", []))
             }
-        except Exception:
+        except Exception as exc:
+            logger.warning("LLM reranking failed, using raw scores: %s", exc)
             scores = {}
             fallback = True
         ranked = []
@@ -198,7 +212,8 @@ class QueryPipeline:
                 f"Model interpretation: {interpretation}"
             )
             return self.answer_llm.complete_text(system_prompt, user_prompt)
-        except Exception:
+        except Exception as exc:
+            logger.warning("LLM answer generation failed, using local synthesis: %s", exc)
             answer = synthesize_answer_sections(
                 clinical_lines, structured_lines, memory_lines, interpretation
             )
@@ -230,7 +245,8 @@ class QueryPipeline:
                     graph_evidence = self.neo4j.latest_graph_evidence(
                         route.patient_ref_code, route
                     )
-                except Exception:
+                except Exception as exc:
+                    logger.warning("Neo4j graph evidence retrieval failed: %s", exc)
                     graph_evidence = []
             if not graph_evidence and hasattr(self.postgres, "latest_graph_evidence"):
                 graph_evidence = self.postgres.latest_graph_evidence(
@@ -247,7 +263,8 @@ class QueryPipeline:
                     patient_ref_code=route.patient_ref_code,
                     chunk_types=route.chunk_types,
                 )
-            except Exception:
+            except Exception as exc:
+                logger.warning("Qdrant search failed: %s", exc)
                 candidates = []
 
         chunk_refs = [
@@ -256,13 +273,6 @@ class QueryPipeline:
             if candidate.get("chunk_ref_code")
         ]
         chunks = self.postgres.fetch_chunks(chunk_refs) if chunk_refs else []
-
-        # Test fallback: if postgres has no chunks but qdrant stores full chunk objects
-        if not chunks and candidates and hasattr(self.qdrant, "points"):
-            point_map = {
-                point[0].chunk_ref_code: point[0] for point in self.qdrant.points
-            }
-            chunks = [point_map.get(ref) for ref in chunk_refs if ref in point_map]
 
         ranked = self._rank(query, chunks)
         memory_used = (

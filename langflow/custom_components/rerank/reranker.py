@@ -10,7 +10,7 @@ from lfx.schema.dotdict import dotdict
 from lfx.template.field.base import Output
 
 class NvidiaRerankComponent(LCCompressorComponent):
-    display_name = "NVIDIA Rerank"
+    display_name = "Reranker"
     description = "Rerank documents using the NVIDIA API."
     icon = "NVIDIA"
 

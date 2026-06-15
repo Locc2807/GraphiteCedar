@@ -73,6 +73,7 @@ Strong success criteria let the LLM loop independently. Weak criteria ("make it 
 - If prompts mention `.agent-skills/clinical-graph-rag/SKILL.md`, use the actual repo path `.agents/skills/clinical_graph_rag_agent_skill/SKILL.md` instead.
 
 ## Architecture Rules
+- Everytime you are doing works on related to langflow, refer to `langflow-docs` folder for the latest documentation and instructions and follow the instructions there as they are hiarachically categorized and well structured.
 - In the spec it suggests all components are placed under the same category but you can organize them as you see fit; just ensure the final structure is intuitive and matches the mental model of the system.
 - PostgreSQL is the source of truth for raw JSON, normalized clinical records, full chunk text, patient facts, and ingestion logs; it must be sufficient to rebuild Neo4j and Qdrant.
 - Preserve exact clinical ref codes from uploaded JSON: `patient_ref_code`, `examination_ref_code`, `test_ref_code`, `test_item_ref_code`, `image_analyse_ref_code`, `drug_ref_code`, `drug_item_ref_code`.

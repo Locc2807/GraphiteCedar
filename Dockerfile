@@ -8,6 +8,7 @@ COPY schemas ./schemas
 COPY prompts ./prompts
 COPY langflow ./langflow
 COPY examinations ./examinations
+COPY tests ./tests
 
 ENV PYTHONPATH=/app/src
 CMD ["uvicorn", "clinical_rag.api:app", "--host", "0.0.0.0", "--port", "8000"]

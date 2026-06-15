@@ -2,4 +2,4 @@
 
 from .query_router import ClinicalQueryRouter
 from .retrievers import Neo4jClinicalRetriever, PatientResolver, QdrantHybridRetriever
-from .reranker import PromptSelector
+from .prompt_selector import PromptSelector
