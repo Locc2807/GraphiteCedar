@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Any
+from typing import Any, TypeVar
+
+from pydantic import BaseModel
 
 from .models import ClinicalChunk
 from .qdrant_payload import build_qdrant_payload, make_qdrant_point_id
@@ -86,6 +88,8 @@ class EmbeddingClient:
 # ============================================================================
 
 class LLMClient:
+    T = TypeVar("T", bound=BaseModel)
+
     def __init__(
         self,
         base_url: str,
@@ -167,6 +171,53 @@ class LLMClient:
         raise ExternalServiceError(
             f"LLM returned invalid JSON: {text[:500]}"
         )
+
+    def complete_structured(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        schema_model: type[T],
+    ) -> T:
+        """Send a request to the LLM and return the response parsed as *schema_model*.
+
+        Uses OpenAI ``client.beta.chat.completions.parse`` to enforce structured outputs.
+        This provides type safety, validation, and auto-completion hints.
+
+        Raises ``ExternalServiceError`` on network failure, validation errors,
+        or empty response.
+        """
+        try:
+            response = self._client.beta.chat.completions.parse(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0,
+                response_format=schema_model,
+            )
+        except Exception as exc:
+            raise ExternalServiceError(f"LLM structured request failed: {exc}") from exc
+
+        message = response.choices[0].message
+        if message.refusal:
+            raise ExternalServiceError(f"Model refused to generate structured output: {message.refusal}")
+
+        parsed = message.parsed
+        if parsed is None:
+            # Fallback: try manual parsing of raw content if client parsing failed
+            # but response was returned.
+            content = message.content
+            if content is None:
+                raise ExternalServiceError("LLM returned no content for structured output")
+            try:
+                import json
+                raw = json.loads(content)
+                return schema_model.model_validate(raw)
+            except Exception as parse_exc:
+                raise ExternalServiceError(f"Failed to parse fallback structured output: {parse_exc}") from parse_exc
+
+        return parsed
 
 
 # ============================================================================

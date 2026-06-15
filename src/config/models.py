@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 
 # ============================================================================
@@ -166,24 +168,38 @@ class ClinicalChunk:
 # Query Analysis (SLM structured output)
 # ============================================================================
 
-@dataclass
-class RetrievalPlan:
+# Intent classes exposed for the structured-output JSON schema.
+IntentClassification = Literal["general", "lab_review", "medication", "diagnosis", "timeline"]
+
+
+class RetrievalPlan(BaseModel):
     sql: bool = False
     vector: bool = False
     graph: bool = False
 
 
-@dataclass
-class QueryAnalysis:
+class QueryAnalysis(BaseModel):
+    """Structured analysis produced by the SLM query analyzer.
+
+    Used as the response_format schema with OpenAI-compatible endpoints
+    (vLLM guided decoding). All fields are typed so the model must satisfy
+    the schema at the transport level — no manual JSON parsing required.
+    """
+
     user_intent: str
-    patient_scope: str | None
-    need_rewrite: bool
-    rewritten_query: str
-    need_hyde: bool
-    hyde_document: str
-    retrieval_plan: RetrievalPlan
-    intent_classification: str = "general"  # general, lab_review, medication, diagnosis, timeline
+    patient_scope: str | None = None
+    need_rewrite: bool = False
+    rewritten_query: str = ""
+    need_hyde: bool = False
+    hyde_document: str = ""
+    retrieval_plan: RetrievalPlan = Field(default_factory=RetrievalPlan)
+    intent_classification: IntentClassification = "general"
     confidence: float = 1.0
+    # Optional SLM-generated retrieval inputs. Exposed as schema fields so
+    # the model can populate them when retrieval_plan.sql/vector/graph is true.
+    sql_query: str = ""
+    vector_query: str = ""
+    graph_params: dict[str, Any] = Field(default_factory=dict)
 
 
 # ============================================================================
