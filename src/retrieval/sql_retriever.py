@@ -18,7 +18,6 @@ _ALLOWED_TABLES = {
     "prescriptions",
     "drug_items",
     "image_reports",
-    "clinical_chunks",
 }
 
 # Forbidden keywords that must never appear in a SELECT.

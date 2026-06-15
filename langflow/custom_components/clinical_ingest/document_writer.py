@@ -1,10 +1,13 @@
 """Clinical document writer: persist raw JSON + normalized bundle to PostgreSQL.
 
 Thin Langflow wrapper around `ingestion.postgres_repo.PostgresRepository`.
-Consumes the output of ClinicalDataParser (no parsing logic).
+Accepts raw input from a built-in Read File component and handles
+JSON parsing + normalization internally.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from typing import Any
 
@@ -13,6 +16,8 @@ from ingestion.postgres_repo import PostgresRepository
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data
+from parsing.normalizer import normalize_bundle
+from parsing.parser import parse_clinical_json
 
 logger = logging.getLogger(__name__)
 
@@ -20,16 +25,17 @@ logger = logging.getLogger(__name__)
 class ClinicalDocumentWriter(Component):
     display_name = "Clinical Document Writer"
     description = (
-        "Persist the raw JSON artifact and normalized bundle to PostgreSQL. "
-        "Consumes the output of ClinicalDataParser."
+        "Persist raw JSON artifact and normalized bundle to PostgreSQL. "
+        "Accepts raw input from Read File."
     )
     icon = "file-text"
 
     inputs = [
         DataInput(
-            name="parsed_data",
-            display_name="Parsed Data",
-            info="Output from ClinicalDataParser.",
+            name="file_data",
+            display_name="File Data",
+            input_types=["Message", "Data"],
+            info="Raw clinical JSON from a built-in Read File component.",
         ),
     ]
 
@@ -41,22 +47,34 @@ class ClinicalDocumentWriter(Component):
         ),
     ]
 
-    def write(self) -> Data:
-        payload: Any = self.parsed_data
+    def _extract_bytes(self) -> tuple[bytes, str]:
+        """Unwrap file_data into bytes + filename."""
+        payload: Any = self.file_data
         if isinstance(payload, Data):
-            payload = payload.data
+            payload = payload.data.get("text") or payload.data.get("content") or payload.data
 
-        if not isinstance(payload, dict) or not payload.get("normalized_bundle"):
-            warning = "ClinicalDocumentWriter: missing normalized_bundle in payload."
-            logger.warning(warning)
-            return Data(data={"warning": warning, "persisted": False})
+        if isinstance(payload, (bytes, bytearray)):
+            file_bytes = bytes(payload)
+        elif isinstance(payload, str):
+            file_bytes = payload.encode("utf-8")
+        elif isinstance(payload, dict):
+            file_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        else:
+            file_bytes = str(payload).encode("utf-8")
 
-        bundle = payload["normalized_bundle"]
-        file_ref_code = payload.get("file_ref_code")
-        patient_ref_code = payload.get("patient_ref_code")
-        raw_json = payload.get("raw_json")
-        content_sha = payload.get("content_sha256")
-        filename = payload.get("filename", "unknown")
+        filename = getattr(self, "filename", None) or "clinical_upload.json"
+        return file_bytes, filename
+
+    def write(self) -> Data:
+        file_bytes, filename = self._extract_bytes()
+        content_sha = hashlib.sha256(file_bytes).hexdigest()
+        file_ref_code = f"FILE:{content_sha[:16]}"
+
+        parsed = parse_clinical_json(file_bytes, filename)
+        bundle = normalize_bundle(parsed)
+
+        patient_ref_code = bundle.patient_ref_code or None
+        raw_json = getattr(parsed, "raw_json", None) or file_bytes.decode("utf-8", errors="replace")
 
         settings = get_settings()
 

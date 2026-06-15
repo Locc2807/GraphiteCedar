@@ -1,3 +1,5 @@
+
+```mermaid
 flowchart TD
 
     %% ================= INGESTION =================
@@ -23,7 +25,7 @@ flowchart TD
     %% ================= MEDICAL KNOWLEDGE =================
 
     subgraph MKG["2. Medical Knowledge Graph Enrichment"]
-        direction TB
+        direction TBlangflow-assistant-investigation\langflow-source\src\lfx\src\lfx\components
 
         DETECT["Clinical Entity Detector<br/>drugs / diagnoses / labs / symptoms"]
 
@@ -118,3 +120,4 @@ flowchart TD
     QDDB -.-> VECR
 
     NEODB -.-> GRAPHR
+```
