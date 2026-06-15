@@ -1,0 +1,94 @@
+"""HyDE Gate component - conditional hypothetical document generation.
+
+When the QueryAnalyzer sets need_hyde=true but the hyde_document field is
+empty (or insufficient), this component generates a hypothetical clinical
+document via LLM.  Otherwise it passes the analysis through unchanged.
+"""
+from __future__ import annotations
+
+import logging
+
+from lfx.custom import Component
+from lfx.io import HandleInput, Output
+from lfx.schema import Data
+
+from config.config import get_settings
+from config.clients import LLMClient
+
+from retrieval.normalize import normalize_data_payload
+
+logger = logging.getLogger(__name__)
+
+_HYDE_SYSTEM_PROMPT = """\
+You are a Vietnamese clinical document generator for a healthcare RAG system.
+Given a clinical query, write a SHORT hypothetical clinical document paragraph
+(3-5 sentences) that a real medical record might contain to answer the query.
+
+Rules:
+- Write in the same language as the user query (Vietnamese or English).
+- Include realistic clinical details: lab values, drug names, diagnoses.
+- Output the paragraph only, no JSON, no markdown, no explanation."""
+
+
+class HyDEGateComponent(Component):
+    display_name = "HyDE Gate"
+    description = (
+        "Conditional HyDE: generates a hypothetical document when "
+        "need_hyde is true and hyde_document is empty."
+    )
+    icon = "filter"
+    name = "HyDEGateComponent"
+
+    inputs = [
+        HandleInput(
+            name="analysis",
+            display_name="Query Analysis",
+            info="Analysis Data from Clinical Query Analyzer.",
+            input_types=["Data", "JSON"],
+            required=True,
+        ),
+    ]
+
+    outputs = [
+        Output(
+            display_name="Enriched Analysis",
+            name="enriched_analysis",
+            method="gate",
+        ),
+    ]
+
+    def gate(self) -> Data:
+        raw = normalize_data_payload(self.analysis)
+        if not raw:
+            return Data(data={})
+
+        need_hyde = bool(raw.get("need_hyde", False))
+        hyde_document = raw.get("hyde_document", "") or ""
+
+        if need_hyde and not hyde_document.strip():
+            user_intent = raw.get("user_intent", "")
+            rewritten = raw.get("rewritten_query", "") or user_intent
+            logger.info("HyDE Gate: generating hypothetical document for '%s'", rewritten)
+
+            settings = get_settings()
+            llm = LLMClient(
+                settings.openai_base_url,
+                settings.openai_api_key,
+                settings.openai_model,
+            )
+            try:
+                hyde_document = llm.complete_text(_HYDE_SYSTEM_PROMPT, rewritten)
+            except Exception as exc:
+                logger.warning("HyDE generation failed, passing through: %s", exc)
+                hyde_document = ""
+
+            raw["hyde_document"] = hyde_document
+            logger.info("HyDE Gate: generated %d-char document", len(hyde_document))
+        else:
+            logger.info(
+                "HyDE Gate: pass-through (need_hyde=%s, has_doc=%s)",
+                need_hyde,
+                bool(hyde_document.strip()),
+            )
+
+        return Data(data=raw)

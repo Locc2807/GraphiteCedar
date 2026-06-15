@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from config.clients import LLMClient
@@ -47,6 +48,10 @@ class QueryAnalyzer:
 
     def analyze(self, query: str, patient_ref_code: str | None = None) -> QueryAnalysis:
         """Send query to SLM, get structured QueryAnalysis output."""
+        fast = self._fast_path(query, patient_ref_code)
+        if fast is not None:
+            return fast
+
         user_prompt = (
             f"Patient ref code (may be null): {patient_ref_code}\n"
             f"User query: {query}\n\n"
@@ -89,6 +94,77 @@ class QueryAnalyzer:
         analysis.vector_query = data.get("vector_query", "") or ""  # type: ignore[attr-defined]
         analysis.graph_params = data.get("graph_params", {}) or {}  # type: ignore[attr-defined]
         return analysis
+
+    def _fast_path(self, query: str, patient_ref_code: str | None) -> QueryAnalysis | None:
+        """Deterministic fast-path that skips the LLM for trivially simple queries.
+
+        Returns a pre-built QueryAnalysis (confidence=0.6, no LLM call) when
+        the query is a pure patient ref code or a very short non-clinical string.
+        Returns None to fall through to the LLM path.
+        """
+        stripped = query.strip()
+        if not stripped:
+            return None
+
+        # ── 1. Pure patient ref code ──────────────────────────────────────
+        if re.match(r"^(DR|BN)\d+$", stripped):
+            logger.info("Query analysis fast-path hit: pure patient ref code '%s'", stripped)
+            plan = RetrievalPlan(sql=False, vector=True, graph=True)
+            ref = patient_ref_code or stripped
+            analysis = QueryAnalysis(
+                user_intent=stripped,
+                patient_scope=ref,
+                need_rewrite=False,
+                rewritten_query=stripped,
+                need_hyde=False,
+                hyde_document="",
+                retrieval_plan=plan,
+                intent_classification="general",
+                confidence=0.6,
+            )
+            analysis.sql_query = ""  # type: ignore[attr-defined]
+            analysis.vector_query = stripped  # type: ignore[attr-defined]
+            analysis.graph_params = {"patient_ref_code": ref}  # type: ignore[attr-defined]
+            return analysis
+
+        # ── 2. Short query (≤2 words, no clinical intent, no Vietnamese) ───
+        words = stripped.split()
+        if len(words) <= 2:
+            # All-ASCII means no Vietnamese diacritics
+            if not stripped.isascii():
+                return None
+            lowered = stripped.lower()
+            has_keyword = any(
+                t in lowered
+                for t in (
+                    "lab", "xét nghiệm", "labo",
+                    "medication", "drug", "thuốc", "đơn thuốc",
+                    "diagnos", "chẩn đoán", "bệnh",
+                    "timeline", "dòng thời gian", "lịch sử", "history",
+                )
+            )
+            if has_keyword:
+                return None
+
+            logger.info("Query analysis fast-path hit: short query '%s'", stripped)
+            plan = RetrievalPlan(sql=True, vector=True, graph=True)
+            analysis = QueryAnalysis(
+                user_intent=stripped,
+                patient_scope=patient_ref_code,
+                need_rewrite=False,
+                rewritten_query=stripped,
+                need_hyde=False,
+                hyde_document="",
+                retrieval_plan=plan,
+                intent_classification="general",
+                confidence=0.6,
+            )
+            analysis.sql_query = ""  # type: ignore[attr-defined]
+            analysis.vector_query = stripped  # type: ignore[attr-defined]
+            analysis.graph_params = {}  # type: ignore[attr-defined]
+            return analysis
+
+        return None
 
     def _fallback(self, query: str, patient_ref_code: str | None) -> QueryAnalysis:
         """Deterministic fallback when the SLM is unavailable."""
