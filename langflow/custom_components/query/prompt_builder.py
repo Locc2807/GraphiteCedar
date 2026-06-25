@@ -1,19 +1,19 @@
-"""Prompt Builder component - selects system prompt based on intent classification."""
+"""Prompt Builder component - selects system prompt and builds user context for the built-in Prompt Template."""
 from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import HandleInput, Output
 from lfx.schema import Data, Message
 
-from retrieval.prompt_builder import build_prompt
+from retrieval.prompt_builder import select_intent_template, build_user_context
 from config.models import QueryAnalysis, RetrievalPlan
 
 from retrieval.normalize import normalize_data_payload
 
 
 class PromptBuilderComponent(Component):
-    display_name = "Prompt Builder"
-    description = "Selects system prompt by intent classification and builds user prompt with context."
+    display_name = "Prompt Selector"
+    description = "Selects intent-based system prompt template and builds user context payload."
     icon = "edit"
     name = "PromptBuilderComponent"
 
@@ -35,8 +35,8 @@ class PromptBuilderComponent(Component):
     ]
 
     outputs = [
-        Output(display_name="System Prompt", name="system_prompt", method="build_system"),
-        Output(display_name="User Prompt", name="user_prompt", method="build_user"),
+        Output(display_name="Template Text", name="template_text", method="build_template"),
+        Output(display_name="User Context", name="user_context", method="build_user_context_output"),
     ]
 
     def _get_analysis_and_context(self):
@@ -62,12 +62,12 @@ class PromptBuilderComponent(Component):
         raw_context = normalize_data_payload(self.fused_context)
         return analysis, raw_context
 
-    def build_system(self) -> Message:
-        analysis, context = self._get_analysis_and_context()
-        system_prompt, _ = build_prompt(analysis, context)
-        return Message(text=system_prompt)
+    def build_template(self) -> Message:
+        analysis, _ = self._get_analysis_and_context()
+        template = select_intent_template(analysis)
+        return Message(text=template)
 
-    def build_user(self) -> Message:
+    def build_user_context_output(self) -> Message:
         analysis, context = self._get_analysis_and_context()
-        _, user_prompt = build_prompt(analysis, context)
-        return Message(text=user_prompt)
+        user_context_str = build_user_context(context, analysis.user_intent, analysis.patient_scope)
+        return Message(text=user_context_str)

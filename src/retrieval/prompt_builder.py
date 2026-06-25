@@ -1,9 +1,13 @@
-"""Prompt builder: selects system prompt based on intent classification.
+"""Prompt selector: maps intent_classification to Vietnamese system prompts.
 
-All prompts are written in natural Vietnamese (tiếng Việt) and instruct the
-model to (a) consume the clinical evidence, (b) rephrase and explain the data
-in a way that is easy for a Vietnamese-speaking clinician or patient to
-understand, and (c) never dump raw chunks verbatim.
+Split from the legacy ``build_prompt()`` that coupled template selection + user
+message assembly.  The service now exposes two small helpers:
+
+* ``select_intent_template(analysis) -> str`` — return the system prompt for the intent.
+* ``build_user_context(fused_context, user_intent, patient_scope?) -> str`` —
+  assemble the user message from clinical/structured/memory context.
+
+These can be wired directly into the built-in Langflow ``PromptTemplate`` component.
 """
 from __future__ import annotations
 
@@ -125,24 +129,27 @@ PROMPTS: dict[str, str] = {
 }
 
 
-def build_prompt(analysis: QueryAnalysis, fused_context: dict[str, Any]) -> tuple[str, str]:
-    """Returns (system_prompt, user_prompt) based on intent classification and context.
-
-    The system prompt is always in Vietnamese and instructs the model to
-    rephrase clinical evidence rather than return it verbatim.
-    """
+def select_intent_template(analysis: QueryAnalysis) -> str:
+    """Return the Vietnamese system prompt for the given intent."""
     intent = analysis.intent_classification or "general"
-    system_prompt = PROMPTS.get(intent, PROMPTS["general"])
+    return PROMPTS.get(intent, PROMPTS["general"])
 
+
+def build_user_context(
+    fused_context: dict[str, Any],
+    user_intent: str = "",
+    patient_scope: str | None = None,
+) -> str:
+    """Assemble the user-facing message from clinical / structured / memory context."""
     clinical = fused_context.get("clinical_context", []) or []
     structured = fused_context.get("structured_data", []) or []
     memory = fused_context.get("memory_context", []) or []
 
     sections: list[str] = []
     sections.append("Câu hỏi của người dùng:")
-    sections.append(analysis.user_intent)
-    if analysis.patient_scope:
-        sections.append(f"Bệnh nhân: {analysis.patient_scope}")
+    sections.append(user_intent)
+    if patient_scope:
+        sections.append(f"Bệnh nhân: {patient_scope}")
 
     if clinical:
         sections.append("")
@@ -170,5 +177,4 @@ def build_prompt(analysis: QueryAnalysis, fused_context: dict[str, Any]) -> tupl
         "Nếu không có dữ liệu phù hợp, nói rõ điều đó."
     )
 
-    user_prompt = "\n".join(sections)
-    return system_prompt, user_prompt
+    return "\n".join(sections)

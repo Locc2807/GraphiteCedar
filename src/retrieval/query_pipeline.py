@@ -20,7 +20,7 @@ from config.clients import (
 from .context_fusion import fuse_context
 from .graph_tools import GraphRetriever
 from .memory_manager import MemoryManager
-from .prompt_builder import build_prompt
+from .prompt_builder import build_user_context, select_intent_template
 from .query_analyzer import QueryAnalyzer
 from .reranker import Reranker
 from .safety_validator import SafetyValidator
@@ -122,8 +122,9 @@ class QueryPipeline:
         # 5. Fuse context: (SQL, Vector, Graph, Memory)
         fused = fuse_context(sql_candidates, ranked, graph_evidence, memory_entries)
 
-        # 6. Build prompt
-        system_prompt, user_prompt = build_prompt(analysis, fused)
+        # 6. Build prompt: select intent template + assemble user context
+        system_prompt = select_intent_template(analysis)
+        user_prompt = build_user_context(fused, analysis.user_intent, analysis.patient_scope)
 
         # 7. Generate answer via LLM
         try:

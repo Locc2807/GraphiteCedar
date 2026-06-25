@@ -260,24 +260,29 @@ Pipeline: Query → Analyze → Enrich → Retrieve → Rerank → Fuse → Buil
   - Sorted by score desc, `top_k=10`.
   - Produces: `clinical_context`, `structured_data`, `memory_context`, `all_candidates`.
 
-### 2.8 PromptBuilderComponent
+### 2.8 PromptBuilderComponent (Selector)
 | Field | Value |
 |---|---|
 | Class | `PromptBuilderComponent` |
 | File | `query/prompt_builder.py` |
-| Pattern | Thin wrapper (~73 lines) |
+| Pattern | Pure selector (~74 lines) |
 
 - **Inputs**:
-  - `analysis` (HandleInput[Data, JSON], required)
-  - `fused_context` (HandleInput[Data, JSON], required)
+  - `analysis` (HandleInput[Data, JSON], required): QueryAnalysis from ClinicalQueryAnalyzer
+  - `fused_context` (HandleInput[Data, JSON], required): From ContextFusionComponent
 - **Outputs**:
-  - `system_prompt` (`build_system` → Message)
-  - `user_prompt` (`build_user` → Message)
-- **Logic**: Normalize inputs; `retrieval.prompt_builder.build_prompt(analysis, context)` → `(system_prompt, user_prompt)`; wrap in `Message`.
+  - `template_text` (`build_template` → Message): Vietnamese system prompt selected by `intent_classification`
+  - `user_context` (`build_user_context_output` → Message): Assembled user context from clinical/structured/memory data
+- **Logic**:
+  1. Normalize `analysis` → `QueryAnalysis` Pydantic; normalize `fused_context` → dict
+  2. `select_intent_template(analysis)` → picks PROMPTS[analysis.intent_classification] (fallback: `general`)
+  3. `build_user_context(context, user_intent, patient_scope)` → assembles sections with clinical evidence, structured data, memory
+  4. Returns each as `Message(text=...)`
 - **Notes**:
-  - Two separate outputs (no `group_outputs`); user selects System or User.
+  - Pure selector — NO LLM calls. Template substitution handled downstream by built-in `PromptTemplate` component.
   - 5 hardcoded Vietnamese prompts: `general`, `lab_review`, `medication`, `diagnosis`, `timeline`.
   - Prompts instruct model to rephrase, not copy raw chunks.
+  - Service helper: `src/retrieval/prompt_builder.py` (also used by `QueryPipeline` service).
 
 ### 2.9 SafetyValidatorComponent
 | Field | Value |
@@ -397,7 +402,7 @@ Pipeline: Query → Analyze → Enrich → Retrieve → Rerank → Fuse → Buil
 | `retrieval.graph_tools` | `GraphRetriever` | Predefined Cypher patterns |
 | `retrieval.reranker` | `Reranker` | NVIDIA cross-encoder API |
 | `retrieval.context_fusion` | `fuse_context` | Merge + dedup + rank |
-| `retrieval.prompt_builder` | `build_prompt` | Intent-based Vietnamese prompt |
+| `retrieval.prompt_builder` | `select_intent_template`, `build_user_context` | Intent-based Vietnamese prompt selection + user context assembly |
 | `retrieval.safety_validator` | `SafetyValidator` | SLM hallucination check |
 | `retrieval.memory_manager` | `MemoryManager` | PG memory CRUD |
 | `retrieval.query_pipeline` | `QueryPipeline` | End-to-end orchestrator |
