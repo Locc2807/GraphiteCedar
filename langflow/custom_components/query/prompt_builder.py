@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import HandleInput, Output
-from lfx.schema import Data, Message
+from lfx.schema import Message
 
 from retrieval.prompt_builder import select_intent_template, build_user_context
 from config.models import QueryAnalysis, RetrievalPlan
@@ -32,6 +32,36 @@ class PromptBuilderComponent(Component):
             input_types=["Data", "JSON"],
             required=True,
         ),
+        HandleInput(
+            name="template_general",
+            display_name="Template: General",
+            input_types=["Message"],
+            required=False,
+        ),
+        HandleInput(
+            name="template_lab_review",
+            display_name="Template: Lab Review",
+            input_types=["Message"],
+            required=False,
+        ),
+        HandleInput(
+            name="template_medication",
+            display_name="Template: Medication",
+            input_types=["Message"],
+            required=False,
+        ),
+        HandleInput(
+            name="template_diagnosis",
+            display_name="Template: Diagnosis",
+            input_types=["Message"],
+            required=False,
+        ),
+        HandleInput(
+            name="template_timeline",
+            display_name="Template: Timeline",
+            input_types=["Message"],
+            required=False,
+        ),
     ]
 
     outputs = [
@@ -47,6 +77,11 @@ class PromptBuilderComponent(Component):
             vector=raw_analysis.get("retrieval_plan", {}).get("vector", False),
             graph=raw_analysis.get("retrieval_plan", {}).get("graph", False),
         )
+        
+        intent = raw_analysis.get("intent_classification", "general")
+        if intent not in ["general", "lab_review", "medication", "diagnosis", "timeline"]:
+            intent = "general"
+
         analysis = QueryAnalysis(
             user_intent=raw_analysis.get("user_intent", ""),
             patient_scope=raw_analysis.get("patient_scope"),
@@ -55,7 +90,7 @@ class PromptBuilderComponent(Component):
             need_hyde=raw_analysis.get("need_hyde", False),
             hyde_document=raw_analysis.get("hyde_document", ""),
             retrieval_plan=plan,
-            intent_classification=raw_analysis.get("intent_classification", "general"),
+            intent_classification=intent,
             confidence=raw_analysis.get("confidence", 1.0),
         )
 
@@ -64,6 +99,17 @@ class PromptBuilderComponent(Component):
 
     def build_template(self) -> Message:
         analysis, _ = self._get_analysis_and_context()
+        intent = analysis.intent_classification or "general"
+
+        slot_name = f"template_{intent}"
+        if hasattr(self, slot_name):
+            val = getattr(self, slot_name)
+            if val is not None:
+                if isinstance(val, Message):
+                    return val
+                if isinstance(val, str):
+                    return Message(text=val)
+
         template = select_intent_template(analysis)
         return Message(text=template)
 
