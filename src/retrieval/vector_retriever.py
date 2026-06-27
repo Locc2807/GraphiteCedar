@@ -90,7 +90,6 @@ class VectorRetriever:
                         "source_ref_code": payload.get("source_ref_code"),
                         "examination_ref_code": payload.get("examination_ref_code"),
                         "date": payload.get("date"),
-                        "is_abnormal": payload.get("is_abnormal"),
                     },
                 )
             )

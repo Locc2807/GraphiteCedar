@@ -34,7 +34,6 @@ from ingestion.init_system import initialize_system, main as init_system_main
 from ingestion.neo4j_mapper import GraphProjection, build_graph_projection
 from ingestion.postgres_repo import PostgresRepository
 from ingestion.service import IngestionService
-from parsing.abnormal import detect_abnormal
 from parsing.normalizer import normalize_bundle, normalize_exam, parse_number
 from parsing.parser import parse_clinical_json
 
@@ -64,7 +63,6 @@ __all__ = [
     "build_qdrant_payload",
     "make_qdrant_point_id",
     # Parsing
-    "detect_abnormal",
     "normalize_bundle",
     "normalize_exam",
     "parse_number",

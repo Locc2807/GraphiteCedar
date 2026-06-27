@@ -91,8 +91,6 @@ def normalize_exam(exam: dict[str, Any]) -> NormalizedExam:
 
 
 def normalize_bundle(parsed) -> NormalizedClinicalBundle:
-    from .abnormal import detect_abnormal
-
     patient_ref_code = (
         parsed.examinations[0].patient_ref_code if parsed.examinations else ""
     )
@@ -137,9 +135,6 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                 )
             )
             for item in panel.get("test_items") or []:
-                abnormal = detect_abnormal(
-                    item.get("results"), item.get("normal_value")
-                )
                 bundle.lab_items.append(
                     LabItem(
                         test_item_ref_code=str(item["test_item_ref_code"]),
@@ -160,9 +155,7 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                         result_num=parse_number(item.get("results")),
                         unit=blank_to_none(item.get("unit")),
                         normal_value_raw=blank_to_none(item.get("normal_value")),
-                        abnormal_flag=abnormal.abnormal_flag,
-                        abnormal_direction=abnormal.abnormal_direction,
-                        abnormal_reason=abnormal.abnormal_reason,
+
                         raw_payload=item,
                     )
                 )

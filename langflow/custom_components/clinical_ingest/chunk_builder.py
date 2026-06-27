@@ -115,7 +115,6 @@ class ClinicalChunkBuilder(Component):
                         "source_ref_code": chunk.source_ref_code,
                         "parent_ref_code": chunk.parent_ref_code or "",
                         "date": chunk.date or "",
-                        "is_abnormal": str(chunk.is_abnormal),
                         "content_sha256": chunk.content_sha256,
                     }
                 )

@@ -17,7 +17,6 @@ def _chunk(
     source_ref: str,
     parent_ref: str | None,
     date: str | None,
-    is_abnormal: bool,
     text: str,
 ) -> ClinicalChunk:
     digest = _sha(text)
@@ -31,7 +30,6 @@ def _chunk(
         source_ref_code=source_ref,
         parent_ref_code=parent_ref,
         date=date,
-        is_abnormal=is_abnormal,
         text_for_embedding=text,
         content_sha256=digest,
     )
@@ -67,7 +65,6 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                 exam.examination_ref_code,
                 None,
                 exam.date_of_examination,
-                False,
                 overview,
             )
         )
@@ -80,9 +77,8 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                     "examination",
                     exam.examination_ref_code,
                     None,
-                    exam.date_of_examination,
-                    False,
-                    narrative,
+                exam.date_of_examination,
+                narrative,
                 )
             )
 
@@ -105,19 +101,15 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                 panel.test_ref_code,
                 panel.examination_ref_code,
                 items[0].date_of_examination if items else None,
-                any(item.abnormal_flag is True for item in items),
                 text,
             )
         )
         # Embed ALL lab items (not just abnormal) for accuracy-first retrieval
         for item in items:
-            abnormal_tag = " [ABNORMAL]" if item.abnormal_flag is True else ""
             item_text = (
                 f"Lab result {item.canonical_name}: {item.result_raw} {item.unit or ''}; "
-                f"normal range {item.normal_value_raw or 'unknown'}{abnormal_tag}"
+                f"normal range {item.normal_value_raw or 'unknown'}"
             )
-            if item.abnormal_reason:
-                item_text += f"; {item.abnormal_reason}"
             chunks.append(
                 _chunk(
                     "lab_item",
@@ -127,7 +119,6 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                     item.test_item_ref_code,
                     item.test_ref_code,
                     item.date_of_examination,
-                    item.abnormal_flag is True,
                     item_text,
                 )
             )
@@ -143,7 +134,6 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                 report.image_analyse_ref_code,
                 report.examination_ref_code,
                 report.date_of_examination,
-                False,
                 text,
             )
         )
@@ -166,7 +156,6 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                 rx.drug_ref_code,
                 rx.examination_ref_code,
                 None,
-                False,
                 text,
             )
         )
@@ -181,7 +170,6 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                     item.drug_item_ref_code,
                     item.drug_ref_code,
                     None,
-                    False,
                     item_text,
                 )
             )

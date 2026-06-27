@@ -102,7 +102,6 @@ def build_graph_projection(
                     test_item_ref_code=item.test_item_ref_code,
                     patient_ref_code=item.patient_ref_code,
                     canonical_name=item.canonical_name,
-                    abnormal_flag=item.abnormal_flag,
                     date=item.date_of_examination,
                 )
             )

@@ -158,9 +158,6 @@ CREATE TABLE IF NOT EXISTS lab_items (
     result_text             TEXT,
     unit                    TEXT,
     normal_value_raw        TEXT,
-    abnormal_flag           BOOLEAN,
-    abnormal_direction      TEXT,
-    abnormal_reason         TEXT,
     raw_payload             JSONB NOT NULL DEFAULT '{}'::jsonb,
     content_sha256          TEXT,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -172,9 +169,6 @@ CREATE INDEX IF NOT EXISTS idx_lab_items_test_ref
 
 CREATE INDEX IF NOT EXISTS idx_lab_items_patient
     ON lab_items (patient_ref_code, date_of_examination DESC);
-
-CREATE INDEX IF NOT EXISTS idx_lab_items_abnormal
-    ON lab_items (patient_ref_code) WHERE abnormal_flag = true;
 
 -- ============================================================================
 -- Prescriptions

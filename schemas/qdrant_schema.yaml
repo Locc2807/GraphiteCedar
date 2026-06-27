@@ -21,7 +21,6 @@ collections:
       source_ref_code: keyword
       parent_ref_code: keyword
       date: datetime
-      is_abnormal: bool
       text: text
 
     chunk_units:

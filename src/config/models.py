@@ -8,17 +8,6 @@ from pydantic import BaseModel, Field
 
 
 # ============================================================================
-# Abnormal Detection Result
-# ============================================================================
-
-@dataclass
-class AbnormalResult:
-    abnormal_flag: bool | None
-    abnormal_direction: str | None
-    abnormal_reason: str | None
-
-
-# ============================================================================
 # Parsed (raw JSON → Python objects)
 # ============================================================================
 
@@ -100,9 +89,6 @@ class LabItem:
     result_num: float | None
     unit: str | None
     normal_value_raw: str | None
-    abnormal_flag: bool | None
-    abnormal_direction: str | None
-    abnormal_reason: str | None
     raw_payload: dict[str, Any]
 
 
@@ -159,7 +145,6 @@ class ClinicalChunk:
     source_ref_code: str
     parent_ref_code: str | None
     date: str | None
-    is_abnormal: bool
     text_for_embedding: str
     content_sha256: str
 

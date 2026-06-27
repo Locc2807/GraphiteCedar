@@ -328,12 +328,11 @@ class PostgresRepository:
                         test_item_ref_code, test_ref_code, examination_ref_code,
                         patient_ref_code, date_of_examination, action_code,
                         action_name, canonical_name, result_raw, result_num,
-                        result_text, unit, normal_value_raw, abnormal_flag,
-                        abnormal_direction, abnormal_reason, raw_payload,
+                        result_text, unit, normal_value_raw, raw_payload,
                         content_sha256
                     ) VALUES (
                         %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s::jsonb, %s
+                        %s::jsonb, %s
                     )
                     ON CONFLICT (test_item_ref_code) DO UPDATE SET
                         test_ref_code = EXCLUDED.test_ref_code,
@@ -345,9 +344,6 @@ class PostgresRepository:
                         result_text = EXCLUDED.result_text,
                         unit = EXCLUDED.unit,
                         normal_value_raw = EXCLUDED.normal_value_raw,
-                        abnormal_flag = EXCLUDED.abnormal_flag,
-                        abnormal_direction = EXCLUDED.abnormal_direction,
-                        abnormal_reason = EXCLUDED.abnormal_reason,
                         raw_payload = EXCLUDED.raw_payload,
                         content_sha256 = EXCLUDED.content_sha256,
                         updated_at = now()
@@ -366,9 +362,6 @@ class PostgresRepository:
                         item.result_raw if item.result_num is None else None,
                         item.unit,
                         item.normal_value_raw,
-                        item.abnormal_flag,
-                        item.abnormal_direction,
-                        item.abnormal_reason,
                         json.dumps(item.raw_payload, ensure_ascii=False),
                         _sha_json(item.raw_payload),
                     ),

@@ -234,7 +234,6 @@ class QdrantClient:
         "source_ref_type",
         "source_ref_code",
         "date",
-        "is_abnormal",
     ]
 
     def __init__(
@@ -267,9 +266,7 @@ class QdrantClient:
         )
         for field in self.PAYLOAD_INDEX_FIELDS:
             field_type = models.PayloadSchemaType.KEYWORD
-            if field == "is_abnormal":
-                field_type = models.PayloadSchemaType.BOOL
-            elif field == "date":
+            if field == "date":
                 field_type = models.PayloadSchemaType.DATETIME
             self._client.create_payload_index(
                 collection_name=self.collection,

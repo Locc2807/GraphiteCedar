@@ -17,11 +17,9 @@ logger = logging.getLogger(__name__)
 _GRAPH_PATTERNS: dict[str, str] = {
     "lab_review": """
         MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)-[:HAS_LAB_PANEL]->(lp:LabPanel)-[:HAS_RESULT]->(lr:LabResult)
-        WHERE lr.abnormal_flag = true
         RETURN e.examination_ref_code AS examination_ref_code,
                e.date AS date,
-               lr.canonical_name AS lab_name,
-               lr.abnormal_flag AS abnormal
+               lr.canonical_name AS lab_name
         ORDER BY e.date DESC
         LIMIT $limit
     """,
@@ -36,11 +34,10 @@ _GRAPH_PATTERNS: dict[str, str] = {
     "diagnosis": """
         MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)
         OPTIONAL MATCH (e)-[:HAS_LAB_PANEL]->(lp:LabPanel)-[:HAS_RESULT]->(lr:LabResult)
-        WHERE lr.abnormal_flag = true
         OPTIONAL MATCH (e)-[:HAS_PRESCRIPTION]->(rx:Prescription)-[:HAS_MEDICATION]->(m:Medication)
         RETURN e.examination_ref_code AS examination_ref_code,
                e.date AS date,
-               COLLECT(DISTINCT lr.canonical_name) AS abnormal_labs,
+               COLLECT(DISTINCT lr.canonical_name) AS lab_names,
                COLLECT(DISTINCT m.canonical_drug_name) AS medications
         ORDER BY e.date DESC
         LIMIT $limit
