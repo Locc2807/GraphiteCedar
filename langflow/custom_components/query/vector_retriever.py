@@ -6,7 +6,7 @@ from lfx.io import HandleInput, Output, StrInput
 from lfx.schema import Data
 
 from config.config import get_settings
-from config.clients import EmbeddingClient, QdrantClient
+from config.clients import QdrantClient
 from retrieval.vector_retriever import VectorRetriever as _VectorRetriever
 
 from retrieval.normalize import normalize_data_payload
@@ -32,6 +32,12 @@ class VectorRetrieverComponent(Component):
             info="Patient reference code (optional).",
             required=False,
             value="",
+        ),
+        HandleInput(
+            name="embeddings",
+            display_name="Embeddings Model",
+            input_types=["Embeddings"],
+            required=True,
         ),
     ]
 
@@ -71,13 +77,8 @@ class VectorRetrieverComponent(Component):
 
         patient_ref = self.patient_ref_code or raw.get("patient_scope") or None
         settings = get_settings()
-        embedder = EmbeddingClient(
-            settings.embedding_base_url,
-            settings.embedding_api_key,
-            settings.embedding_model,
-        )
         qdrant = QdrantClient(settings.qdrant_url, settings.qdrant_collection)
-        retriever = _VectorRetriever(qdrant, embedder)
+        retriever = _VectorRetriever(qdrant, self.embeddings)
         candidates = retriever.retrieve(analysis, patient_ref)
         return Data(data={
             "candidates": [c.__dict__ for c in candidates],

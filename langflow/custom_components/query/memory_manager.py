@@ -5,8 +5,11 @@ from lfx.custom import Component
 from lfx.io import HandleInput, Output, StrInput
 from lfx.schema import Data, Message
 
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import SystemMessage, HumanMessage
+
 from config.config import get_settings
-from config.clients import LLMClient
+from retrieval.llm_utils import parse_llm_json
 from retrieval.memory_manager import MemoryManager
 
 
@@ -17,6 +20,13 @@ class MemoryManagerComponent(Component):
     name = "MemoryManagerComponent"
 
     inputs = [
+        HandleInput(
+            name="llm",
+            display_name="Language Model",
+            info="Language model for fact extraction.",
+            input_types=["LanguageModel"],
+            required=False,
+        ),
         StrInput(
             name="patient_ref_code",
             display_name="Patient Ref Code",
@@ -75,12 +85,16 @@ class MemoryManagerComponent(Component):
                 answer_text = str(answer)
 
             try:
-                llm = LLMClient(
-                    settings.openai_base_url,
-                    settings.openai_api_key,
-                    settings.openai_model,
+                if not hasattr(self, "llm") or self.llm is None:
+                    from langchain_openai import ChatOpenAI
+                    self.llm = ChatOpenAI(
+                        base_url=settings.openai_base_url,
+                        api_key=settings.openai_api_key,
+                        model=settings.openai_model,
+                    )
+                new_facts = manager.extract_and_store(
+                    patient_ref, query_text, answer_text, llm=self.llm
                 )
-                new_facts = manager.extract_and_store(patient_ref, query_text, answer_text, llm)
             except Exception:
                 pass
 

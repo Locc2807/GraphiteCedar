@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from config.clients import EmbeddingClient, QdrantClient
+from langchain_core.embeddings import Embeddings
+
+from config.clients import QdrantClient
 from config.models import QueryAnalysis, RetrievalCandidate
 
 logger = logging.getLogger(__name__)
@@ -16,12 +18,12 @@ class VectorRetriever:
     def __init__(
         self,
         qdrant: QdrantClient,
-        embedder: EmbeddingClient,
+        embeddings: Embeddings,
         *,
         limit: int = 10,
     ):
         self.qdrant = qdrant
-        self.embedder = embedder
+        self.embeddings = embeddings
         self.limit = limit
 
     def retrieve(
@@ -40,7 +42,7 @@ class VectorRetriever:
             return []
 
         try:
-            query_vector = self.embedder.embed_texts([search_text])[0]
+            query_vector = self.embeddings.embed_query(search_text)
         except Exception as exc:
             logger.warning("Embedding failed for vector retrieval: %s", exc)
             return []

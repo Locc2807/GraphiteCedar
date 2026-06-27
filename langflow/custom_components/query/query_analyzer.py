@@ -1,12 +1,14 @@
 """Clinical Query Analyzer - SLM that analyzes user query and returns structured output."""
 from __future__ import annotations
 
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
 from lfx.custom import Component
 from lfx.io import HandleInput, Output, StrInput
 from lfx.schema import Data, Message
 
 from config.config import get_settings
-from config.clients import LLMClient
 from retrieval.query_analyzer import QueryAnalyzer
 
 
@@ -17,6 +19,12 @@ class ClinicalQueryAnalyzer(Component):
     name = "ClinicalQueryAnalyzer"
 
     inputs = [
+        HandleInput(
+            name="llm",
+            display_name="Language Model",
+            input_types=["LanguageModel"],
+            required=True,
+        ),
         HandleInput(
             name="query",
             display_name="User Query",
@@ -47,12 +55,17 @@ class ClinicalQueryAnalyzer(Component):
             query_text = str(query)
 
         patient_ref = self.patient_ref_code or None
-        settings = get_settings()
-        llm = LLMClient(
-            settings.openai_base_url,
-            settings.openai_api_key,
-            settings.openai_model,
-        )
+
+        if hasattr(self, "llm") and self.llm is not None:
+            llm: BaseChatModel = self.llm
+        else:
+            settings = get_settings()
+            llm = ChatOpenAI(
+                base_url=settings.openai_base_url,
+                api_key=settings.openai_api_key,
+                model=settings.openai_model,
+            )
+
         analyzer = QueryAnalyzer(llm)
         analysis = analyzer.analyze(query_text, patient_ref)
         return Data(data={

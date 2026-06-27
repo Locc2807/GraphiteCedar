@@ -5,10 +5,12 @@ from lfx.custom import Component
 from lfx.io import HandleInput, Output
 from lfx.schema import Data, Message
 
-from config.config import get_settings
-from config.clients import LLMClient
-from retrieval.safety_validator import SafetyValidator
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
 
+from config.config import get_settings
+from retrieval.safety_validator import SafetyValidator
+from retrieval.llm_utils import parse_llm_json
 from retrieval.normalize import normalize_data_payload, normalize_query
 
 
@@ -40,6 +42,12 @@ class SafetyValidatorComponent(Component):
             input_types=["Data", "JSON"],
             required=False,
         ),
+        HandleInput(
+            name="llm",
+            display_name="Language Model",
+            info="Language model for safety validation.",
+            input_types=["LanguageModel"],
+        ),
     ]
 
     outputs = [
@@ -49,15 +57,20 @@ class SafetyValidatorComponent(Component):
     def validate(self) -> Message:
         query_text = normalize_query(self.query)
         answer_text = normalize_query(self.answer)
-
         context = normalize_data_payload(self.context) if self.context else {}
 
-        settings = get_settings()
-        llm = LLMClient(
-            settings.openai_base_url,
-            settings.openai_api_key,
-            settings.openai_model,
-        )
+        if hasattr(self, "llm") and self.llm is not None:
+            llm = self.llm
+        else:
+            settings = get_settings()
+            from langchain_openai import ChatOpenAI
+
+            llm = ChatOpenAI(
+                base_url=settings.openai_base_url,
+                api_key=settings.openai_api_key,
+                model=settings.openai_model,
+            )
+
         validator = SafetyValidator(llm)
         result = validator.validate(query_text, answer_text, context)
 

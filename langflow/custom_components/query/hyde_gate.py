@@ -13,10 +13,6 @@ from lfx.io import HandleInput, Output
 from lfx.schema import Data
 
 from langchain.schema import HumanMessage, SystemMessage
-from langchain_openai import ChatOpenAI
-
-from config.config import get_settings
-
 from retrieval.normalize import normalize_data_payload
 
 logger = logging.getLogger(__name__)
@@ -49,6 +45,13 @@ class HyDEGateComponent(Component):
             input_types=["Data", "JSON"],
             required=True,
         ),
+        HandleInput(
+            name="llm",
+            display_name="Language Model",
+            info="LLM handle for HyDE generation. Falls back to ChatOpenAI from settings if not connected.",
+            input_types=["LanguageModel"],
+            required=False,
+        ),
     ]
 
     outputs = [
@@ -72,12 +75,18 @@ class HyDEGateComponent(Component):
             rewritten = raw.get("rewritten_query", "") or user_intent
             logger.info("HyDE Gate: generating hypothetical document for '%s'", rewritten)
 
-            settings = get_settings()
-            model = ChatOpenAI(
-                base_url=settings.openai_base_url,
-                api_key=settings.openai_api_key,
-                model=settings.openai_model,
-            )
+            if hasattr(self, "llm") and self.llm is not None:
+                model = self.llm
+            else:
+                from langchain_openai import ChatOpenAI
+                from config.config import get_settings
+
+                settings = get_settings()
+                model = ChatOpenAI(
+                    base_url=settings.openai_base_url,
+                    api_key=settings.openai_api_key,
+                    model=settings.openai_model,
+                )
             try:
                 result = model.invoke(
                     [SystemMessage(_HYDE_SYSTEM_PROMPT), HumanMessage(rewritten)]
