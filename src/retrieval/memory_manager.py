@@ -7,7 +7,7 @@ from typing import Any
 import psycopg
 
 from langchain.chat_models.base import BaseChatModel
-from langchain.schema import SystemMessage, HumanMessage
+from langchain_core.messages import SystemMessage, HumanMessage
 
 from config.models import MemoryEntry
 from retrieval.llm_utils import parse_llm_json

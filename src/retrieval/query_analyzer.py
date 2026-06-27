@@ -5,7 +5,7 @@ import logging
 import re
 
 from langchain.chat_models.base import BaseChatModel
-from langchain.schema import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 
 from config.models import QueryAnalysis, RetrievalPlan
 
