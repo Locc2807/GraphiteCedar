@@ -11,9 +11,11 @@ import hashlib
 import logging
 from typing import Any
 
+from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
+
 from config.clients import (
-    EmbeddingClient,
-    LLMClient,
     Neo4jClient,
     QdrantClient,
 )
@@ -37,8 +39,8 @@ class QueryPipeline:
         self,
         postgres_dsn: str,
         qdrant: QdrantClient,
-        embedder: EmbeddingClient,
-        llm: LLMClient,
+        embeddings: Embeddings,
+        model: BaseChatModel,
         neo4j: Neo4jClient,
         *,
         reranker_base_url: str = "",
@@ -47,17 +49,17 @@ class QueryPipeline:
     ):
         self.postgres_dsn = postgres_dsn
         self.qdrant = qdrant
-        self.embedder = embedder
-        self.llm = llm
+        self.embeddings = embeddings
+        self.model = model
         self.neo4j = neo4j
 
-        self.analyzer = QueryAnalyzer(llm)
+        self.analyzer = QueryAnalyzer(model)
         self.sql_retriever = SQLRetriever(postgres_dsn)
-        self.vector_retriever = VectorRetriever(qdrant, embedder)
+        self.vector_retriever = VectorRetriever(qdrant, embeddings)
         self.graph_retriever = GraphRetriever(neo4j)
         self.reranker = Reranker(reranker_base_url, reranker_api_key, reranker_model)
         self.memory_manager = MemoryManager(postgres_dsn)
-        self.safety_validator = SafetyValidator(llm)
+        self.safety_validator = SafetyValidator(model)
 
     def answer(
         self,
@@ -128,7 +130,8 @@ class QueryPipeline:
 
         # 7. Generate answer via LLM
         try:
-            answer = self.llm.complete_text(system_prompt, user_prompt)
+            response = self.model.invoke([SystemMessage(system_prompt), HumanMessage(user_prompt)])
+            answer = response.content if isinstance(response.content, str) else str(response.content)
         except Exception as exc:
             logger.warning("LLM answer generation failed: %s", exc)
             answer = (
@@ -152,7 +155,7 @@ class QueryPipeline:
         if patient_ref_code:
             try:
                 new_facts = self.memory_manager.extract_and_store(
-                    patient_ref_code, query, answer, self.llm
+                    patient_ref_code, query, answer, self.model
                 )
             except Exception as exc:
                 logger.warning("Memory extraction failed: %s", exc)

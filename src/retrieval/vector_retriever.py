@@ -48,11 +48,33 @@ class VectorRetriever:
             return []
 
         try:
-            results = self.qdrant.search(
-                query_vector,
-                patient_ref_code=patient_ref_code,
+            from qdrant_client import models
+
+            conditions: list = []
+            if patient_ref_code:
+                conditions.append(
+                    models.FieldCondition(
+                        key="patient_ref_code",
+                        match=models.MatchValue(value=patient_ref_code),
+                    )
+                )
+            qfilter = models.Filter(must=conditions) if conditions else None
+            qdrant_result = self.qdrant._client.query_points(
+                collection_name=self.qdrant.collection,
+                query=query_vector,
+                query_filter=qfilter,
                 limit=self.limit,
+                with_payload=True,
             )
+            results = [
+                {
+                    "chunk_ref_code": p.payload.get("chunk_ref_code"),
+                    "text": p.payload.get("text", ""),
+                    "score": p.score,
+                    "payload": dict(p.payload) if p.payload else {},
+                }
+                for p in qdrant_result.points
+            ]
         except Exception as exc:
             logger.warning("Qdrant search failed: %s", exc)
             return []

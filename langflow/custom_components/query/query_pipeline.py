@@ -11,7 +11,7 @@ from lfx.io import HandleInput, Output, StrInput
 from lfx.schema import Data, Message
 
 from config.config import get_settings
-from config.clients import EmbeddingClient, LLMClient, Neo4jClient, QdrantClient
+from config.clients import Neo4jClient, QdrantClient
 from retrieval.query_pipeline import QueryPipeline
 
 
@@ -36,6 +36,20 @@ class QueryPipelineComponent(Component):
             required=False,
             value="",
         ),
+        HandleInput(
+            name="llm",
+            display_name="Language Model",
+            info="LangChain BaseChatModel for query analysis, generation, safety.",
+            input_types=["LanguageModel"],
+            required=True,
+        ),
+        HandleInput(
+            name="embeddings",
+            display_name="Embeddings Model",
+            info="LangChain Embeddings for vector search.",
+            input_types=["Embeddings"],
+            required=True,
+        ),
     ]
 
     outputs = [
@@ -54,26 +68,16 @@ class QueryPipelineComponent(Component):
         patient_ref = self.patient_ref_code or None
         settings = get_settings()
 
-        embedder = EmbeddingClient(
-            settings.embedding_base_url,
-            settings.embedding_api_key,
-            settings.embedding_model,
-        )
         qdrant = QdrantClient(settings.qdrant_url, settings.qdrant_collection)
         neo4j = Neo4jClient(
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
-        )
-        llm = LLMClient(
-            settings.openai_base_url,
-            settings.openai_api_key,
-            settings.openai_model,
         )
 
         pipeline = QueryPipeline(
             settings.postgres_dsn,
             qdrant,
-            embedder,
-            llm,
+            self.embeddings,
+            self.llm,
             neo4j,
             reranker_base_url=settings.reranker_base_url,
             reranker_api_key=settings.reranker_api_key,
