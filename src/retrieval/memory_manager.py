@@ -6,8 +6,11 @@ from typing import Any
 
 import psycopg
 
-from config.clients import LLMClient
+from langchain.chat_models.base import BaseChatModel
+from langchain.schema import SystemMessage, HumanMessage
+
 from config.models import MemoryEntry
+from retrieval.llm_utils import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +141,7 @@ class MemoryManager:
         patient_ref_code: str,
         query: str,
         answer: str,
-        llm: LLMClient,
+        llm: BaseChatModel,
     ) -> list[MemoryEntry]:
         """Use LLM to extract personalization facts from query+answer, then store them."""
         user_prompt = (
@@ -148,7 +151,8 @@ class MemoryManager:
             "Return the facts JSON now."
         )
         try:
-            data = llm.complete_json(_EXTRACT_SYSTEM_PROMPT, user_prompt)
+            result = llm.invoke([SystemMessage(_EXTRACT_SYSTEM_PROMPT), HumanMessage(user_prompt)])
+            data = parse_llm_json(result.content)
         except Exception as exc:
             logger.warning("Memory extraction LLM call failed: %s", exc)
             return []

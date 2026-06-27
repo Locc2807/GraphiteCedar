@@ -4,7 +4,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from config.clients import LLMClient
+from langchain.chat_models.base import BaseChatModel
+from langchain.schema import HumanMessage, SystemMessage
+
+from retrieval.llm_utils import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +40,7 @@ Rules:
 class SafetyValidator:
     """SLM post-generation safety check (separate from the generation LLM call)."""
 
-    def __init__(self, llm: LLMClient):
+    def __init__(self, llm: BaseChatModel):
         self.llm = llm
 
     def validate(self, query: str, answer: str, context: dict[str, Any]) -> dict[str, Any]:
@@ -70,7 +73,10 @@ class SafetyValidator:
         )
 
         try:
-            data = self.llm.complete_json(_SYSTEM_PROMPT, user_prompt)
+            result = self.llm.invoke(
+                [SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
+            )
+            data = parse_llm_json(result.content)
         except Exception as exc:
             logger.warning("Safety validation LLM call failed: %s", exc)
             return {

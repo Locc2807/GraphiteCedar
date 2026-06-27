@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 import re
 
-from config.clients import LLMClient
+from langchain.chat_models.base import BaseChatModel
+from langchain.schema import HumanMessage, SystemMessage
+
 from config.models import QueryAnalysis, RetrievalPlan
 
 logger = logging.getLogger(__name__)
@@ -26,7 +28,7 @@ Rules:
 class QueryAnalyzer:
     """SLM that analyzes a user query and returns a structured QueryAnalysis."""
 
-    def __init__(self, llm: LLMClient):
+    def __init__(self, llm: BaseChatModel):
         self.llm = llm
 
     def analyze(self, query: str, patient_ref_code: str | None = None) -> QueryAnalysis:
@@ -40,7 +42,8 @@ class QueryAnalyzer:
             f"User query: {query}"
         )
         try:
-            analysis = self.llm.complete_structured(_SYSTEM_PROMPT, user_prompt, QueryAnalysis)
+            structured_llm = self.llm.with_structured_output(QueryAnalysis)
+            analysis = structured_llm.invoke([SystemMessage(_SYSTEM_PROMPT), HumanMessage(user_prompt)])
             # Ensure patient_scope is set if provided dynamically
             if not analysis.patient_scope and patient_ref_code:
                 analysis.patient_scope = patient_ref_code

@@ -12,8 +12,10 @@ from lfx.custom import Component
 from lfx.io import HandleInput, Output
 from lfx.schema import Data
 
+from langchain.schema import HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
+
 from config.config import get_settings
-from config.clients import LLMClient
 
 from retrieval.normalize import normalize_data_payload
 
@@ -71,13 +73,16 @@ class HyDEGateComponent(Component):
             logger.info("HyDE Gate: generating hypothetical document for '%s'", rewritten)
 
             settings = get_settings()
-            llm = LLMClient(
-                settings.openai_base_url,
-                settings.openai_api_key,
-                settings.openai_model,
+            model = ChatOpenAI(
+                base_url=settings.openai_base_url,
+                api_key=settings.openai_api_key,
+                model=settings.openai_model,
             )
             try:
-                hyde_document = llm.complete_text(_HYDE_SYSTEM_PROMPT, rewritten)
+                result = model.invoke(
+                    [SystemMessage(_HYDE_SYSTEM_PROMPT), HumanMessage(rewritten)]
+                )
+                hyde_document = result.content
             except Exception as exc:
                 logger.warning("HyDE generation failed, passing through: %s", exc)
                 hyde_document = ""
