@@ -428,8 +428,3 @@ class Neo4jClient:
             self._driver.close()
 
 
-# ============================================================================
-# Langflow SDK Client (official langflow_sdk package)
-# ============================================================================
-
-from langflow_sdk import Client as LangflowClient
