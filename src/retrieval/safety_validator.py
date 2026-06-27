@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from langchain.chat_models.base import BaseChatModel
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from retrieval.llm_utils import parse_llm_json
