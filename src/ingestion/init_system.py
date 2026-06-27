@@ -9,7 +9,9 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from config.clients import EmbeddingClient, Neo4jClient, QdrantClient
+from langchain_openai import OpenAIEmbeddings
+
+from config.clients import Neo4jClient, QdrantClient
 from config.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -66,12 +68,13 @@ def initialize_system(
     # configured dimension (1024 for BGE-m3) so init works offline.
     vector_size = settings.embedding_dimension
     try:
-        embedder = EmbeddingClient(
-            settings.embedding_base_url,
-            settings.embedding_api_key,
-            settings.embedding_model,
+        embeddings = OpenAIEmbeddings(
+            model=settings.embedding_model,
+            base_url=settings.embedding_base_url,
+            api_key=settings.embedding_api_key,
         )
-        vector_size = embedder.detect_dimension()
+        test_embedding = embeddings.embed_query("dimension probe")
+        vector_size = len(test_embedding)
     except Exception as exc:
         logger.warning(
             "Could not detect embedding dimension, using configured %d: %s",
