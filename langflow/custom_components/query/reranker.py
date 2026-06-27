@@ -1,4 +1,4 @@
-"""Clinical Reranker component - NVIDIA cross-encoder reranking."""
+"""Reranker component - NVIDIA cross-encoder reranking."""
 from __future__ import annotations
 
 import logging
@@ -16,11 +16,11 @@ from retrieval.normalize import normalize_candidates, normalize_query
 logger = logging.getLogger(__name__)
 
 
-class ClinicalRerankerComponent(Component):
-    display_name = "Clinical Reranker"
+class RerankerComponent(Component):
+    display_name = "Reranker"
     description = "Reranks retrieval candidates using NVIDIA cross-encoder."
     icon = "sort"
-    name = "ClinicalRerankerComponent"
+    name = "RerankerComponent"
 
     inputs = [
         HandleInput(
