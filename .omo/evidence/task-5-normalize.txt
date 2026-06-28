@@ -1,0 +1,16 @@
+Task: Create _normalize.py helper per plan T5 (component-restructure.md lines 244-259)
+Date: 2026-06-28
+File: langflow/custom_components/query_components/_normalize.py
+Source: src/retrieval/normalize.py
+
+Changes:
+- Copied 5 functions: normalize_query, normalize_candidates, normalize_evidence, normalize_memory_entries, normalize_data_payload
+- Replaced try/except lazy import with direct `from lfx.schema import Data, Message`
+- Removed _maybe_lfx_classes() helper
+- Removed _as_dict() helper, inlined logic as `item.data if isinstance(item, Data) else (item if isinstance(item, dict) else item)`
+- Zero imports from retrieval.*
+
+Verification:
+- grep -c "from retrieval" → 0
+- grep -c "def normalize_" → 5
+- grep -c "_maybe_lxf|_as_dict" → 0
