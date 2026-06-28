@@ -1,15 +1,18 @@
-"""Infrastructure clients: Qdrant, Neo4j.
+"""Infrastructure clients: Qdrant, Neo4j, Embedder.
 
 Uses official SDKs following dependency resolution priority:
   1. Langflow built-in component  (for Langflow flows — not applicable here)
   2. Langchain                    (for Python code)
-  3. Python SDK/library            (qdrant-client, neo4j)
+  3. Python SDK/library            (qdrant-client, neo4j, openai)
   4. Write custom                  (last resort)
 """
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Sequence
+
+from config.models import ClinicalChunk
+from config.qdrant_payload import build_qdrant_payload, make_qdrant_point_id
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +73,71 @@ class QdrantClient:
 
     def health(self) -> bool:
         return self._client.collection_exists(self.collection)
+
+    def upsert_chunks(
+        self,
+        chunks: Sequence[ClinicalChunk],
+        embeddings: Sequence[Sequence[float]],
+    ) -> int:
+        """Upsert clinical chunks with dense embeddings into Qdrant.
+
+        Returns the number of points upserted.
+        """
+        from qdrant_client import models
+
+        points = []
+        for chunk, vector in zip(chunks, embeddings):
+            point_id = make_qdrant_point_id(chunk.tenant_id, chunk.chunk_ref_code)
+            points.append(
+                models.PointStruct(
+                    id=point_id,
+                    vector={"text_dense": list(vector)},
+                    payload=build_qdrant_payload(chunk),
+                )
+            )
+        self._client.upsert(
+            collection_name=self.collection,
+            points=points,
+        )
+        return len(points)
+
+
+# ============================================================================
+# Embedder (OpenAI-compatible /v1/embeddings endpoint)
+# ============================================================================
+
+class Embedder:
+    """Thin wrapper around an OpenAI-compatible /v1/embeddings endpoint."""
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        *,
+        api_key: str = "",
+        dimension: int = 1024,
+    ):
+        from openai import OpenAI
+
+        self.model = model
+        self.dimension = dimension
+        self._client = OpenAI(base_url=base_url, api_key=api_key or "unused")
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        """Return dense embeddings for a list of texts."""
+        resp = self._client.embeddings.create(
+            model=self.model,
+            input=texts,
+        )
+        return [item.embedding for item in resp.data]
+
+    def health(self) -> bool:
+        """Probe the embedding endpoint with a single token."""
+        try:
+            self.embed_texts(["health"])
+            return True
+        except Exception:
+            return False
 
 
 # ============================================================================

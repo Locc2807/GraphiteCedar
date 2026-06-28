@@ -6,11 +6,13 @@ from fastapi import FastAPI
 from .routes import chat, flows, health, ingestion
 
 from config.clients import (
+    Embedder,
     Neo4jClient,
     QdrantClient,
 )
 from config.config import Settings, get_settings
 from ingestion.postgres_repo import PostgresRepository
+from ingestion.service import IngestionService
 
 from langflow_sdk import Client as LangflowClient
 
@@ -35,6 +37,26 @@ def build_services(settings: Settings) -> tuple[
     return langflow, postgres, qdrant, neo4j
 
 
+def build_ingestion_service(settings: Settings) -> IngestionService:
+    """Construct the Python-direct IngestionService used by CLI/HTTP."""
+    embedder = Embedder(
+        settings.embedding_base_url,
+        settings.embedding_model,
+        api_key=settings.embedding_api_key,
+        dimension=settings.embedding_dimension,
+    )
+    return IngestionService(
+        postgres=PostgresRepository(settings.postgres_dsn),
+        embedder=embedder,
+        qdrant=QdrantClient(settings.qdrant_url, settings.qdrant_collection),
+        neo4j=Neo4jClient(
+            settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
+        ),
+        llm=None,
+        tenant_id=settings.tenant_id,
+    )
+
+
 def create_app(
     *,
     settings: Settings | None = None,
@@ -52,6 +74,7 @@ def create_app(
             app.state.postgres = built[1]
             app.state.qdrant = built[2]
             app.state.neo4j = built[3]
+            app.state.ingestion_service = build_ingestion_service(settings)
         except Exception as exc:
             app.state.startup_error = str(exc)
     app.state.langflow_client = langflow_client
