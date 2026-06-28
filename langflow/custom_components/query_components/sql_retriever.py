@@ -8,7 +8,7 @@ from lfx.schema import Data
 from config.config import get_settings
 from retrieval.sql_retriever import SQLRetriever as _SQLRetriever
 
-from ._normalize import normalize_data_payload
+from query_components._normalize import normalize_data_payload
 
 
 class SQLRetrieverComponent(Component):

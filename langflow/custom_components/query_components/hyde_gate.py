@@ -13,7 +13,7 @@ from lfx.io import HandleInput, Output
 from lfx.schema import Data
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from ._normalize import normalize_data_payload
+from query_components._normalize import normalize_data_payload
 
 logger = logging.getLogger(__name__)
 

@@ -7,7 +7,7 @@ from lfx.schema import Data
 
 from retrieval.context_fusion import fuse_context, RetrievalCandidate, GraphEvidence, MemoryEntry
 
-from ._normalize import normalize_candidates, normalize_evidence, normalize_memory_entries
+from query_components._normalize import normalize_candidates, normalize_evidence, normalize_memory_entries
 
 
 class ContextFusionComponent(Component):

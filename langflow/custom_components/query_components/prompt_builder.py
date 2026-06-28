@@ -8,7 +8,7 @@ from lfx.schema import Message
 from retrieval.prompt_builder import select_intent_template, build_user_context
 from config.models import QueryAnalysis, RetrievalPlan
 
-from ._normalize import normalize_data_payload
+from query_components._normalize import normalize_data_payload
 
 
 class PromptBuilderComponent(Component):
