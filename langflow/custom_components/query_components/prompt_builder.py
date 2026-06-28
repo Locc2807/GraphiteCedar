@@ -32,36 +32,6 @@ class PromptBuilderComponent(Component):
             input_types=["Data", "JSON"],
             required=True,
         ),
-        HandleInput(
-            name="template_general",
-            display_name="Template: General",
-            input_types=["Message"],
-            required=False,
-        ),
-        HandleInput(
-            name="template_lab_review",
-            display_name="Template: Lab Review",
-            input_types=["Message"],
-            required=False,
-        ),
-        HandleInput(
-            name="template_medication",
-            display_name="Template: Medication",
-            input_types=["Message"],
-            required=False,
-        ),
-        HandleInput(
-            name="template_diagnosis",
-            display_name="Template: Diagnosis",
-            input_types=["Message"],
-            required=False,
-        ),
-        HandleInput(
-            name="template_timeline",
-            display_name="Template: Timeline",
-            input_types=["Message"],
-            required=False,
-        ),
     ]
 
     outputs = [
@@ -99,17 +69,6 @@ class PromptBuilderComponent(Component):
 
     def build_template(self) -> Message:
         analysis, _ = self._get_analysis_and_context()
-        intent = analysis.intent_classification or "general"
-
-        slot_name = f"template_{intent}"
-        if hasattr(self, slot_name):
-            val = getattr(self, slot_name)
-            if val is not None:
-                if isinstance(val, Message):
-                    return val
-                if isinstance(val, str):
-                    return Message(text=val)
-
         template = select_intent_template(analysis)
         return Message(text=template)
 
