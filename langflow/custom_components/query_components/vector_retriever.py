@@ -9,7 +9,7 @@ from config.config import get_settings
 from config.clients import QdrantClient
 from retrieval.vector_retriever import VectorRetriever as _VectorRetriever
 
-from retrieval.normalize import normalize_data_payload
+from ._normalize import normalize_data_payload
 
 
 class VectorRetrieverComponent(Component):

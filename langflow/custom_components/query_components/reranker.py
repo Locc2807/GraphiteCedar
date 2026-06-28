@@ -11,7 +11,7 @@ from config.config import get_settings
 from retrieval.reranker import Reranker
 from retrieval.context_fusion import RetrievalCandidate
 
-from retrieval.normalize import normalize_candidates, normalize_query
+from ._normalize import normalize_candidates, normalize_query
 
 logger = logging.getLogger(__name__)
 

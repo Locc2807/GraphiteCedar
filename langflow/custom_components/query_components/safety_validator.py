@@ -11,7 +11,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from config.config import get_settings
 from retrieval.safety_validator import SafetyValidator
 from retrieval.llm_utils import parse_llm_json
-from retrieval.normalize import normalize_data_payload, normalize_query
+from ._normalize import normalize_data_payload, normalize_query
 
 
 class SafetyValidatorComponent(Component):

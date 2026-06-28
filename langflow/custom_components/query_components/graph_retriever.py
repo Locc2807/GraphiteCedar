@@ -9,7 +9,7 @@ from config.config import get_settings
 from config.clients import Neo4jClient
 from retrieval.graph_tools import GraphRetriever as _GraphRetriever
 
-from retrieval.normalize import normalize_data_payload
+from ._normalize import normalize_data_payload
 
 
 class GraphRetrieverComponent(Component):
