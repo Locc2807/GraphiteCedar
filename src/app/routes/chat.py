@@ -26,10 +26,9 @@ def chat_query(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
             input_value=payload.get("query", ""),
             tweaks={
                 "Clinical Query Analyzer": {"patient_ref_code": patient_ref_code},
-                "Vector Retriever": {"patient_ref_code": patient_ref_code},
                 "SQL Retriever": {"patient_ref_code": patient_ref_code},
                 "Graph Retriever": {"patient_ref_code": patient_ref_code},
-                "Memory Manager": {"patient_ref_code": patient_ref_code},
+                "Memory Retrieval": {"patient_ref_code": patient_ref_code},
             },
         )
         answer = result.first_text_output() or str(result.outputs)
