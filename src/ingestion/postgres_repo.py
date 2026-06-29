@@ -15,13 +15,6 @@ from config.models import EntityMention, NormalizedClinicalBundle
 logger = logging.getLogger(__name__)
 
 
-def _sha_json(payload: Any) -> str:
-    """SHA-256 of a JSON-serializable payload for deduplication."""
-    return hashlib.sha256(
-        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    ).hexdigest()
-
-
 class PostgresRepository:
     """CRUD operations against the clinical Graph RAG PostgreSQL schema."""
 
@@ -179,17 +172,13 @@ class PostgresRepository:
                         file_order, date_of_examination, address,
                         cause_of_examination, pathological, medical_history,
                         diagnose, summary, note,
-                        blood_pressure_raw, blood_pressure_systolic,
-                        blood_pressure_diastolic, heart_rate_raw, heart_rate_num,
-                        temperature_raw, temperature_num, breathing_rate_raw,
-                        breathing_rate_num, weight_raw, weight_num, height_raw,
-                        height_num, bmi_raw, bmi_num,
-                        examined_by, examined_by_name, site_code,
-                        raw_payload, content_sha256
+                        blood_pressure_systolic, blood_pressure_diastolic,
+                        heart_rate, temperature, breathing_rate,
+                        weight, height, bmi,
+                        examined_by, examined_by_name, site_code
                     ) VALUES (
                         %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s::jsonb, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                     )
                     ON CONFLICT (examination_ref_code) DO UPDATE SET
                         raw_artifact_id = EXCLUDED.raw_artifact_id,
@@ -200,17 +189,14 @@ class PostgresRepository:
                         diagnose = EXCLUDED.diagnose,
                         summary = EXCLUDED.summary,
                         note = EXCLUDED.note,
-                        blood_pressure_raw = EXCLUDED.blood_pressure_raw,
                         blood_pressure_systolic = EXCLUDED.blood_pressure_systolic,
                         blood_pressure_diastolic = EXCLUDED.blood_pressure_diastolic,
-                        heart_rate_num = EXCLUDED.heart_rate_num,
-                        temperature_num = EXCLUDED.temperature_num,
-                        breathing_rate_num = EXCLUDED.breathing_rate_num,
-                        weight_num = EXCLUDED.weight_num,
-                        height_num = EXCLUDED.height_num,
-                        bmi_num = EXCLUDED.bmi_num,
-                        raw_payload = EXCLUDED.raw_payload,
-                        content_sha256 = EXCLUDED.content_sha256,
+                        heart_rate = EXCLUDED.heart_rate,
+                        temperature = EXCLUDED.temperature,
+                        breathing_rate = EXCLUDED.breathing_rate,
+                        weight = EXCLUDED.weight,
+                        height = EXCLUDED.height,
+                        bmi = EXCLUDED.bmi,
                         updated_at = now()
                     """,
                     (
@@ -226,26 +212,17 @@ class PostgresRepository:
                         raw.get("diagnose"),
                         raw.get("summary"),
                         raw.get("note"),
-                        exam.blood_pressure_raw,
                         exam.systolic,
                         exam.diastolic,
                         exam.heart_rate_raw,
-                        exam.heart_rate_num,
                         exam.temperature_raw,
-                        exam.temperature_num,
                         exam.breathing_rate_raw,
-                        exam.breathing_rate_num,
                         exam.weight_raw,
-                        exam.weight_num,
                         exam.height_raw,
-                        exam.height_num,
                         exam.bmi_raw,
-                        exam.bmi_num,
                         raw.get("examined_by"),
                         raw.get("examined_by_name"),
                         raw.get("site_code"),
-                        json.dumps(raw, ensure_ascii=False),
-                        _sha_json(raw),
                     ),
                 )
 
@@ -255,11 +232,10 @@ class PostgresRepository:
                     """
                     INSERT INTO image_reports (
                         image_analyse_ref_code, examination_ref_code,
-                        patient_ref_code, date_of_examination, action_code,
-                        action_name, request, summary, image_links, raw_payload,
-                        content_sha256
+                        date_of_examination, action_code, action_name,
+                        request, summary, image_links
                     ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s::jsonb
                     )
                     ON CONFLICT (image_analyse_ref_code) DO UPDATE SET
                         examination_ref_code = EXCLUDED.examination_ref_code,
@@ -269,22 +245,17 @@ class PostgresRepository:
                         request = EXCLUDED.request,
                         summary = EXCLUDED.summary,
                         image_links = EXCLUDED.image_links,
-                        raw_payload = EXCLUDED.raw_payload,
-                        content_sha256 = EXCLUDED.content_sha256,
                         updated_at = now()
                     """,
                     (
                         report.image_analyse_ref_code,
                         report.examination_ref_code,
-                        report.patient_ref_code,
                         report.date_of_examination,
                         report.action_code,
                         report.action_name,
                         report.request,
                         report.summary,
-                        json.dumps(report.raw_payload.get("image_links") or []),
-                        json.dumps(report.raw_payload, ensure_ascii=False),
-                        _sha_json(report.raw_payload),
+                        json.dumps([]),
                     ),
                 )
 
@@ -293,30 +264,24 @@ class PostgresRepository:
                 cur.execute(
                     """
                     INSERT INTO lab_panels (
-                        test_ref_code, examination_ref_code, patient_ref_code,
-                        test_code, examination_code, action_code, action_name,
-                        raw_payload, content_sha256
+                        test_ref_code, examination_ref_code,
+                        test_code, examination_code, action_code, action_name
                     ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s
+                        %s, %s, %s, %s, %s, %s
                     )
                     ON CONFLICT (test_ref_code) DO UPDATE SET
                         examination_ref_code = EXCLUDED.examination_ref_code,
                         action_code = EXCLUDED.action_code,
                         action_name = EXCLUDED.action_name,
-                        raw_payload = EXCLUDED.raw_payload,
-                        content_sha256 = EXCLUDED.content_sha256,
                         updated_at = now()
                     """,
                     (
                         panel.test_ref_code,
                         panel.examination_ref_code,
-                        panel.patient_ref_code,
-                        panel.raw_payload.get("test_code"),
-                        panel.raw_payload.get("examination_code"),
+                        None,
+                        None,
                         panel.action_code,
                         panel.action_name,
-                        json.dumps(panel.raw_payload, ensure_ascii=False),
-                        _sha_json(panel.raw_payload),
                     ),
                 )
 
@@ -326,44 +291,32 @@ class PostgresRepository:
                     """
                     INSERT INTO lab_items (
                         test_item_ref_code, test_ref_code, examination_ref_code,
-                        patient_ref_code, date_of_examination, action_code,
-                        action_name, canonical_name, result_raw, result_num,
-                        result_text, unit, normal_value_raw, raw_payload,
-                        content_sha256
+                        date_of_examination, action_code, action_name,
+                        canonical_name, result, unit, normal_value
                     ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s::jsonb, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                     )
                     ON CONFLICT (test_item_ref_code) DO UPDATE SET
                         test_ref_code = EXCLUDED.test_ref_code,
                         examination_ref_code = EXCLUDED.examination_ref_code,
                         date_of_examination = EXCLUDED.date_of_examination,
                         canonical_name = EXCLUDED.canonical_name,
-                        result_raw = EXCLUDED.result_raw,
-                        result_num = EXCLUDED.result_num,
-                        result_text = EXCLUDED.result_text,
+                        result = EXCLUDED.result,
                         unit = EXCLUDED.unit,
-                        normal_value_raw = EXCLUDED.normal_value_raw,
-                        raw_payload = EXCLUDED.raw_payload,
-                        content_sha256 = EXCLUDED.content_sha256,
+                        normal_value = EXCLUDED.normal_value,
                         updated_at = now()
                     """,
                     (
                         item.test_item_ref_code,
                         item.test_ref_code,
                         item.examination_ref_code,
-                        item.patient_ref_code,
                         item.date_of_examination,
                         item.action_code,
                         item.action_name,
                         item.canonical_name,
                         item.result_raw,
-                        item.result_num,
-                        item.result_raw if item.result_num is None else None,
                         item.unit,
                         item.normal_value_raw,
-                        json.dumps(item.raw_payload, ensure_ascii=False),
-                        _sha_json(item.raw_payload),
                     ),
                 )
 
@@ -372,23 +325,17 @@ class PostgresRepository:
                 cur.execute(
                     """
                     INSERT INTO prescriptions (
-                        drug_ref_code, examination_ref_code, patient_ref_code,
-                        notes, raw_payload, content_sha256
-                    ) VALUES (%s, %s, %s, %s, %s::jsonb, %s)
+                        drug_ref_code, examination_ref_code, notes
+                    ) VALUES (%s, %s, %s)
                     ON CONFLICT (drug_ref_code) DO UPDATE SET
                         examination_ref_code = EXCLUDED.examination_ref_code,
                         notes = EXCLUDED.notes,
-                        raw_payload = EXCLUDED.raw_payload,
-                        content_sha256 = EXCLUDED.content_sha256,
                         updated_at = now()
                     """,
                     (
                         rx.drug_ref_code,
                         rx.examination_ref_code,
-                        rx.patient_ref_code,
                         rx.notes,
-                        json.dumps(rx.raw_payload, ensure_ascii=False),
-                        _sha_json(rx.raw_payload),
                     ),
                 )
 
@@ -398,13 +345,11 @@ class PostgresRepository:
                     """
                     INSERT INTO drug_items (
                         drug_item_ref_code, drug_ref_code, examination_ref_code,
-                        patient_ref_code, item_order, unit_code, unit_name,
+                        item_order, unit_code, unit_name,
                         supplies_code, supplies_name, canonical_drug_name,
-                        quantity_raw, quantity_num, uses, raw_payload,
-                        content_sha256
+                        quantity, uses
                     ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s::jsonb, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                     )
                     ON CONFLICT (drug_item_ref_code) DO UPDATE SET
                         drug_ref_code = EXCLUDED.drug_ref_code,
@@ -412,17 +357,14 @@ class PostgresRepository:
                         item_order = EXCLUDED.item_order,
                         supplies_name = EXCLUDED.supplies_name,
                         canonical_drug_name = EXCLUDED.canonical_drug_name,
-                        quantity_num = EXCLUDED.quantity_num,
+                        quantity = EXCLUDED.quantity,
                         uses = EXCLUDED.uses,
-                        raw_payload = EXCLUDED.raw_payload,
-                        content_sha256 = EXCLUDED.content_sha256,
                         updated_at = now()
                     """,
                     (
                         item.drug_item_ref_code,
                         item.drug_ref_code,
                         item.examination_ref_code,
-                        item.patient_ref_code,
                         item.item_order,
                         item.unit_code,
                         item.unit_name,
@@ -430,10 +372,7 @@ class PostgresRepository:
                         item.supplies_name,
                         item.canonical_drug_name,
                         item.quantity_raw,
-                        item.quantity_num,
                         item.uses,
-                        json.dumps(item.raw_payload, ensure_ascii=False),
-                        _sha_json(item.raw_payload),
                     ),
                 )
 

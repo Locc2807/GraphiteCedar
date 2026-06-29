@@ -29,6 +29,7 @@ def chat_query(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
                 "SQL Retriever": {"patient_ref_code": patient_ref_code},
                 "Graph Retriever": {"patient_ref_code": patient_ref_code},
                 "Memory Retrieval": {"patient_ref_code": patient_ref_code},
+                "Agent": {"n_messages": 0},
             },
         )
         answer = result.first_text_output() or str(result.outputs)

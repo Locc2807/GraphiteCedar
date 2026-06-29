@@ -56,23 +56,19 @@ class NormalizedExam:
 class ImageReport:
     image_analyse_ref_code: str
     examination_ref_code: str
-    patient_ref_code: str
     date_of_examination: str | None
     action_code: str | None
     action_name: str | None
     request: str | None
     summary: str | None
-    raw_payload: dict[str, Any]
 
 
 @dataclass
 class LabPanel:
     test_ref_code: str
     examination_ref_code: str
-    patient_ref_code: str
     action_code: str | None
     action_name: str | None
-    raw_payload: dict[str, Any]
 
 
 @dataclass
@@ -80,7 +76,6 @@ class LabItem:
     test_item_ref_code: str
     test_ref_code: str
     examination_ref_code: str
-    patient_ref_code: str
     date_of_examination: str | None
     action_code: str | None
     action_name: str | None
@@ -89,16 +84,13 @@ class LabItem:
     result_num: float | None
     unit: str | None
     normal_value_raw: str | None
-    raw_payload: dict[str, Any]
 
 
 @dataclass
 class Prescription:
     drug_ref_code: str
     examination_ref_code: str
-    patient_ref_code: str
     notes: str | None
-    raw_payload: dict[str, Any]
 
 
 @dataclass
@@ -106,7 +98,6 @@ class DrugItem:
     drug_item_ref_code: str
     drug_ref_code: str
     examination_ref_code: str
-    patient_ref_code: str
     item_order: int | None
     unit_code: str | None
     unit_name: str | None
@@ -116,7 +107,6 @@ class DrugItem:
     quantity_raw: str | None
     quantity_num: float | None
     uses: str | None
-    raw_payload: dict[str, Any]
 
 
 @dataclass
@@ -145,7 +135,7 @@ class ClinicalChunk:
     source_ref_code: str
     parent_ref_code: str | None
     date: str | None
-    text_for_embedding: str
+    text: str
     content_sha256: str
 
 

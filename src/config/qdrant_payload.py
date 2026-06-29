@@ -25,5 +25,5 @@ def build_qdrant_payload(chunk: ClinicalChunk) -> dict[str, object]:
         "source_ref_code": chunk.source_ref_code,
         "parent_ref_code": chunk.parent_ref_code,
         "date": chunk.date,
-        "text": chunk.text_for_embedding,
+        "text": chunk.text,
     }

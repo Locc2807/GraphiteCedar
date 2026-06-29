@@ -9,8 +9,6 @@ from config.config import get_settings
 from config.clients import Neo4jClient
 from retrieval.graph_tools import GraphRetriever as _GraphRetriever
 
-from query_components._normalize import normalize_data_payload
-
 
 class GraphRetrieverComponent(Component):
     display_name = "Graph Retriever"
@@ -42,7 +40,16 @@ class GraphRetrieverComponent(Component):
     def retrieve(self) -> Data:
         from config.models import QueryAnalysis, RetrievalPlan
 
-        raw = normalize_data_payload(self.analysis)
+        raw = {}
+        val = self.analysis
+        if val is not None:
+            if isinstance(val, list) and val:
+                val = val[0]
+            if hasattr(val, "data") and isinstance(val.data, dict):
+                raw = val.data
+            elif isinstance(val, dict):
+                raw = val
+
         if not raw:
             return Data(data={"evidence": [], "source": "patient_graph", "error": "No analysis data"})
 

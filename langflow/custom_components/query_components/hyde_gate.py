@@ -13,7 +13,6 @@ from lfx.io import HandleInput, Output
 from lfx.schema import Data
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from query_components._normalize import normalize_data_payload
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +62,16 @@ class HyDEGateComponent(Component):
     ]
 
     def gate(self) -> Data:
-        raw = normalize_data_payload(self.analysis)
+        raw = {}
+        val = self.analysis
+        if val is not None:
+            if isinstance(val, list) and val:
+                val = val[0]
+            if hasattr(val, "data") and isinstance(val.data, dict):
+                raw = val.data
+            elif isinstance(val, dict):
+                raw = val
+
         if not raw:
             return Data(data={})
 

@@ -30,7 +30,7 @@ def _chunk(
         source_ref_code=source_ref,
         parent_ref_code=parent_ref,
         date=date,
-        text_for_embedding=text,
+        text=text,
         content_sha256=digest,
     )
 
@@ -95,7 +95,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
         chunks.append(
             _chunk(
                 "lab_panel",
-                panel.patient_ref_code,
+                bundle.patient_ref_code,
                 panel.examination_ref_code,
                 "test",
                 panel.test_ref_code,
@@ -113,7 +113,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
             chunks.append(
                 _chunk(
                     "lab_item",
-                    item.patient_ref_code,
+                    bundle.patient_ref_code,
                     item.examination_ref_code,
                     "test_item",
                     item.test_item_ref_code,
@@ -128,7 +128,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
         chunks.append(
             _chunk(
                 "imaging_report",
-                report.patient_ref_code,
+                bundle.patient_ref_code,
                 report.examination_ref_code,
                 "image_analyse",
                 report.image_analyse_ref_code,
@@ -150,7 +150,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
         chunks.append(
             _chunk(
                 "prescription",
-                rx.patient_ref_code,
+                bundle.patient_ref_code,
                 rx.examination_ref_code,
                 "drug",
                 rx.drug_ref_code,
@@ -164,7 +164,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
             chunks.append(
                 _chunk(
                     "drug_item",
-                    item.patient_ref_code,
+                    bundle.patient_ref_code,
                     item.examination_ref_code,
                     "drug_item",
                     item.drug_item_ref_code,

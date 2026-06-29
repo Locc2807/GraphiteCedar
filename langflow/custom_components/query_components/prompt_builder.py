@@ -3,12 +3,10 @@ from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import HandleInput, Output
-from lfx.schema import Message
+from lfx.schema import Data, Message
 
 from retrieval.prompt_builder import select_intent_template, build_user_context
 from config.models import QueryAnalysis, RetrievalPlan
-
-from query_components._normalize import normalize_data_payload
 
 
 class PromptBuilderComponent(Component):
@@ -40,7 +38,16 @@ class PromptBuilderComponent(Component):
     ]
 
     def _get_analysis_and_context(self):
-        raw_analysis = normalize_data_payload(self.analysis)
+        def _as_dict(v):
+            if v is None:
+                return {}
+            if isinstance(v, list) and v:
+                v = v[0]
+            if hasattr(v, "data") and isinstance(v.data, dict):
+                return v.data
+            return v if isinstance(v, dict) else {}
+
+        raw_analysis = _as_dict(self.analysis)
 
         plan = RetrievalPlan(
             sql=raw_analysis.get("retrieval_plan", {}).get("sql", False),
@@ -64,13 +71,18 @@ class PromptBuilderComponent(Component):
             confidence=raw_analysis.get("confidence", 1.0),
         )
 
-        raw_context = normalize_data_payload(self.fused_context)
+        raw_context = _as_dict(self.fused_context)
         return analysis, raw_context
 
     def build_template(self) -> Message:
-        analysis, _ = self._get_analysis_and_context()
+        analysis, context = self._get_analysis_and_context()
         template = select_intent_template(analysis)
-        return Message(text=template)
+        user_context_str = build_user_context(context, analysis.user_intent, analysis.patient_scope)
+        if user_context_str and user_context_str.strip():
+            full_prompt = template + "\n\n--- Bằng chứng lâm sàng ---\n" + user_context_str
+        else:
+            full_prompt = template
+        return Message(text=full_prompt)
 
     def build_user_context_output(self) -> Message:
         analysis, context = self._get_analysis_and_context()

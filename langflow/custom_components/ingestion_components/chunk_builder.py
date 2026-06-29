@@ -30,7 +30,7 @@ class ClinicalChunkBuilder(Component):
         DataInput(
             name="file_data",
             display_name="File Data",
-            input_types=["Message", "Data"],
+            input_types=["Message"],
             info="Raw clinical JSON from a built-in Read File component.",
         ),
     ]
@@ -40,12 +40,7 @@ class ClinicalChunkBuilder(Component):
             display_name="Chunks",
             name="chunks",
             method="build_chunks",
-        ),
-        Output(
-            display_name="Qdrant Docs",
-            name="qdrant_docs",
-            method="build_qdrant_docs",
-        ),
+        )
     ]
 
     def _get_bundle(self) -> Any | None:
@@ -69,55 +64,39 @@ class ClinicalChunkBuilder(Component):
             logger.exception("Failed to parse + normalize file data")
             return None
 
-    def build_chunks(self) -> Data:
-        bundle = self._get_bundle()
-        if bundle is None:
-            logger.warning("Chunk builder received an empty bundle.")
-            return Data(data={"chunks": []})
+    def build_chunks(self) -> list[Data]:
+        """Return chunks as a list of Data, one per chunk.
 
-        try:
-            chunks = build_chunks(bundle)
-        except Exception as exc:
-            logger.exception("build_chunks failed")
-            return Data(data={"chunks": [], "error": str(exc)})
-
-        return Data(data={"chunks": chunks})
-
-    def build_qdrant_docs(self) -> list[Data]:
-        """Convert chunks to Data docs for the built-in Qdrant component.
-
-        Each Data uses `text` as the text_key so `to_lc_document()` maps it
-        to langchain Document.page_content, and the remaining fields become metadata.
+        Each Data uses 'text' as the text_key so QdrantVectorStoreComponent's
+        `to_lc_document()` maps it to Langchain Document.page_content and
+        the remaining fields become metadata (all string-coerced, JSON-safe).
         """
         bundle = self._get_bundle()
         if bundle is None:
-            logger.warning("Qdrant docs builder received an empty bundle.")
+            logger.warning("Chunk builder received an empty bundle.")
             return []
 
         try:
             chunks = build_chunks(bundle)
         except Exception:
-            logger.exception("build_chunks failed for Qdrant docs")
+            logger.exception("build_chunks failed")
             return []
 
-        docs: list[Data] = []
-        for chunk in chunks:
-            docs.append(
-                Data(
-                    data={
-                        "text": chunk.text_for_embedding,
-                        "chunk_ref_code": chunk.chunk_ref_code,
-                        "tenant_id": chunk.tenant_id,
-                        "patient_ref_code": chunk.patient_ref_code,
-                        "examination_ref_code": chunk.examination_ref_code or "",
-                        "chunk_type": chunk.chunk_type,
-                        "source_ref_type": chunk.source_ref_type,
-                        "source_ref_code": chunk.source_ref_code,
-                        "parent_ref_code": chunk.parent_ref_code or "",
-                        "date": chunk.date or "",
-                        "content_sha256": chunk.content_sha256,
-                    }
-                )
+        return [
+            Data(
+                data={
+                    "text": chunk.text,
+                    "chunk_ref_code": chunk.chunk_ref_code,
+                    "tenant_id": chunk.tenant_id,
+                    "patient_ref_code": chunk.patient_ref_code,
+                    "examination_ref_code": chunk.examination_ref_code or "",
+                    "chunk_type": chunk.chunk_type,
+                    "source_ref_type": chunk.source_ref_type,
+                    "source_ref_code": chunk.source_ref_code,
+                    "parent_ref_code": chunk.parent_ref_code or "",
+                    "date": chunk.date or "",
+                    "content_sha256": chunk.content_sha256,
+                }
             )
-
-        return docs
+            for chunk in chunks
+        ]

@@ -106,7 +106,7 @@ class IngestionService:
             if chunks:
                 try:
                     embeddings = self.embedder.embed_texts(
-                        [chunk.text_for_embedding for chunk in chunks]
+                        [chunk.text for chunk in chunks]
                     )
                     self.qdrant.ensure_collection(len(embeddings[0]))
                     self.qdrant.upsert_chunks(chunks, embeddings)

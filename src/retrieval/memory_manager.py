@@ -8,9 +8,9 @@ import psycopg
 
 from langchain.chat_models.base import BaseChatModel
 from langchain_core.messages import SystemMessage, HumanMessage
+from pydantic import BaseModel, Field
 
 from config.models import MemoryEntry
-from retrieval.llm_utils import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -22,20 +22,23 @@ _TABLE_MAP: dict[str, tuple[str, str]] = {
 
 _EXTRACT_SYSTEM_PROMPT = """You are a memory extractor for a Vietnamese healthcare RAG system.
 Given a user query and the assistant's answer, extract durable personalization facts about the patient.
-Return STRICT JSON only (no markdown, no prose):
-
-{
-  "facts": [
-    {"memory_key": "<short stable key>", "memory_value": "<value>", "memory_type": "<profile|clinical>", "confidence": <float 0..1>}
-  ]
-}
-
 Rules:
 - Extract only durable facts (preferences, allergies, chronic conditions, family history, lifestyle).
 - Do NOT extract transient clinical values (today's lab result, today's dose).
 - memory_type must be "profile" or "clinical".
-- If no durable facts are present, return {"facts": []}.
-- Output JSON only."""
+- If no durable facts are present, return facts: [].
+- Use the same language as the user query (Vietnamese or English)."""
+
+
+class _MemoryFact(BaseModel):
+    memory_key: str
+    memory_value: str
+    memory_type: str = "profile"
+    confidence: float = 1.0
+
+
+class _MemoryExtraction(BaseModel):
+    facts: list[_MemoryFact] = Field(default_factory=list)
 
 
 class MemoryManager:
@@ -151,30 +154,25 @@ class MemoryManager:
             "Return the facts JSON now."
         )
         try:
-            result = llm.invoke([SystemMessage(_EXTRACT_SYSTEM_PROMPT), HumanMessage(user_prompt)])
-            data = parse_llm_json(result.content)
+            structured_llm = llm.with_structured_output(_MemoryExtraction)
+            result = structured_llm.invoke([SystemMessage(_EXTRACT_SYSTEM_PROMPT), HumanMessage(user_prompt)])
+            facts = result.facts
         except Exception as exc:
             logger.warning("Memory extraction LLM call failed: %s", exc)
             return []
 
-        facts = data.get("facts", []) or []
         stored: list[MemoryEntry] = []
         for fact in facts:
-            key = fact.get("memory_key")
-            value = fact.get("memory_value")
-            mtype = fact.get("memory_type", "profile")
-            confidence = float(fact.get("confidence", 1.0))
-            if not key or not value:
+            if not fact.memory_key or not fact.memory_value:
                 continue
-            if mtype not in _TABLE_MAP:
-                mtype = "profile"
-            if self.add_memory(patient_ref_code, str(key), str(value), mtype, confidence):
+            mtype = fact.memory_type if fact.memory_type in _TABLE_MAP else "profile"
+            if self.add_memory(patient_ref_code, fact.memory_key, fact.memory_value, mtype, fact.confidence):
                 stored.append(
                     MemoryEntry(
-                        memory_key=str(key),
-                        memory_value=str(value),
+                        memory_key=fact.memory_key,
+                        memory_value=fact.memory_value,
                         memory_type=mtype,
-                        confidence=confidence,
+                        confidence=fact.confidence,
                         is_active=True,
                     )
                 )

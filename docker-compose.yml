@@ -135,7 +135,8 @@ services:
       - langflow-data:/app/langflow
       - ./langflow/custom_components:/app/custom_components
       - ./src:/app/src:ro
-    command: langflow run
+    # Install neo4j Python driver.
+    command: ["sh", "-c", "pip install --quiet --no-cache-dir neo4j && exec langflow run"]
     depends_on:
       postgres:
         condition: service_healthy

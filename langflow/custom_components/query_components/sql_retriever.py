@@ -8,8 +8,6 @@ from lfx.schema import Data
 from config.config import get_settings
 from retrieval.sql_retriever import SQLRetriever as _SQLRetriever
 
-from query_components._normalize import normalize_data_payload
-
 
 class SQLRetrieverComponent(Component):
     display_name = "SQL Retriever"
@@ -41,7 +39,16 @@ class SQLRetrieverComponent(Component):
     def retrieve(self) -> Data:
         from config.models import QueryAnalysis, RetrievalPlan
 
-        raw = normalize_data_payload(self.analysis)
+        raw = {}
+        val = self.analysis
+        if val is not None:
+            if isinstance(val, list) and val:
+                val = val[0]
+            if hasattr(val, "data") and isinstance(val.data, dict):
+                raw = val.data
+            elif isinstance(val, dict):
+                raw = val
+
         if not raw:
             return Data(data={"candidates": [], "source": "sql", "error": "No analysis data"})
 

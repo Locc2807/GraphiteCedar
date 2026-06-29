@@ -1,5 +1,13 @@
 -- PostgreSQL schema for Clinical Graph RAG
 -- Canonical source of truth for patient data, chunks, memory, and knowledge registry
+--
+-- DESIGN PRINCIPLES:
+-- - `raw_artifacts.raw_json` is the single source of truth for original clinical JSON
+-- - Child tables store only query-essential extracted fields
+-- - No raw_payload or content_sha256 on child tables (redundant with raw_artifacts)
+-- - patient_ref_code on child tables removed (transitive via FK chain)
+--   except examinations (the anchor clinical entity)
+-- - date_of_examination retained on child tables for efficient time-range queries
 
 -- ============================================================================
 -- Extensions
@@ -21,7 +29,7 @@ CREATE INDEX IF NOT EXISTS idx_patients_tenant
     ON patients (tenant_id);
 
 -- ============================================================================
--- Raw Artifacts (original JSON files)
+-- Raw Artifacts (original JSON files) — SINGLE SOURCE OF TRUTH
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS raw_artifacts (
     raw_artifact_id         BIGSERIAL PRIMARY KEY,
@@ -52,7 +60,7 @@ CREATE TABLE IF NOT EXISTS ingestion_runs (
 );
 
 -- ============================================================================
--- Examinations
+-- Examinations (anchor clinical entity — patient_ref_code retained here)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS examinations (
     examination_ref_code    TEXT PRIMARY KEY,
@@ -69,28 +77,18 @@ CREATE TABLE IF NOT EXISTS examinations (
     summary                 TEXT,
     note                    TEXT,
 
-    blood_pressure_raw      TEXT,
     blood_pressure_systolic SMALLINT,
     blood_pressure_diastolic SMALLINT,
-    heart_rate_raw          TEXT,
-    heart_rate_num          NUMERIC(6,2),
-    temperature_raw         TEXT,
-    temperature_num         NUMERIC(4,1),
-    breathing_rate_raw      TEXT,
-    breathing_rate_num      NUMERIC(6,2),
-    weight_raw              TEXT,
-    weight_num              NUMERIC(6,2),
-    height_raw              TEXT,
-    height_num              NUMERIC(6,2),
-    bmi_raw                 TEXT,
-    bmi_num                 NUMERIC(5,2),
+    heart_rate              TEXT,
+    temperature             TEXT,
+    breathing_rate          TEXT,
+    weight                  TEXT,
+    height                  TEXT,
+    bmi                     TEXT,
 
     examined_by             TEXT,
     examined_by_name        TEXT,
     site_code               TEXT,
-
-    raw_payload             JSONB NOT NULL DEFAULT '{}'::jsonb,
-    content_sha256          TEXT,
 
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -101,19 +99,18 @@ CREATE INDEX IF NOT EXISTS idx_examinations_patient_date
 
 -- ============================================================================
 -- Image Reports
+-- patient_ref_code removed  (transitive via examination → patient)
+-- raw_payload / content_sha256 removed  (redundant with raw_artifacts)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS image_reports (
     image_analyse_ref_code  TEXT PRIMARY KEY,
     examination_ref_code    TEXT NOT NULL REFERENCES examinations(examination_ref_code) ON DELETE CASCADE,
-    patient_ref_code        TEXT NOT NULL REFERENCES patients(patient_ref_code) ON DELETE CASCADE,
     date_of_examination     DATE,
     action_code             TEXT,
     action_name             TEXT,
     request                 TEXT,
     summary                 TEXT,
     image_links             JSONB NOT NULL DEFAULT '[]'::jsonb,
-    raw_payload             JSONB NOT NULL DEFAULT '{}'::jsonb,
-    content_sha256          TEXT,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -123,17 +120,16 @@ CREATE INDEX IF NOT EXISTS idx_image_reports_exam
 
 -- ============================================================================
 -- Lab Panels
+-- patient_ref_code removed  (transitive via examination → patient)
+-- raw_payload / content_sha256 removed  (redundant with raw_artifacts)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS lab_panels (
     test_ref_code           TEXT PRIMARY KEY,
     examination_ref_code    TEXT NOT NULL REFERENCES examinations(examination_ref_code) ON DELETE CASCADE,
-    patient_ref_code        TEXT NOT NULL REFERENCES patients(patient_ref_code) ON DELETE CASCADE,
     test_code               TEXT,
     examination_code        TEXT,
     action_code             TEXT,
     action_name             TEXT,
-    raw_payload             JSONB NOT NULL DEFAULT '{}'::jsonb,
-    content_sha256          TEXT,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -143,23 +139,20 @@ CREATE INDEX IF NOT EXISTS idx_lab_panels_exam
 
 -- ============================================================================
 -- Lab Items (individual test results)
+-- patient_ref_code removed  (transitive via examination → patient)
+-- raw_payload / content_sha256 removed  (redundant with raw_artifacts)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS lab_items (
     test_item_ref_code      TEXT PRIMARY KEY,
     test_ref_code           TEXT NOT NULL REFERENCES lab_panels(test_ref_code) ON DELETE CASCADE,
     examination_ref_code    TEXT NOT NULL REFERENCES examinations(examination_ref_code) ON DELETE CASCADE,
-    patient_ref_code        TEXT NOT NULL REFERENCES patients(patient_ref_code) ON DELETE CASCADE,
     date_of_examination     DATE,
     action_code             TEXT,
     action_name             TEXT,
     canonical_name          TEXT,
-    result_raw              TEXT,
-    result_num              NUMERIC(12,4),
-    result_text             TEXT,
+    result                  TEXT,
     unit                    TEXT,
-    normal_value_raw        TEXT,
-    raw_payload             JSONB NOT NULL DEFAULT '{}'::jsonb,
-    content_sha256          TEXT,
+    normal_value            TEXT,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -167,19 +160,18 @@ CREATE TABLE IF NOT EXISTS lab_items (
 CREATE INDEX IF NOT EXISTS idx_lab_items_test_ref
     ON lab_items (test_ref_code);
 
-CREATE INDEX IF NOT EXISTS idx_lab_items_patient
-    ON lab_items (patient_ref_code, date_of_examination DESC);
+CREATE INDEX IF NOT EXISTS idx_lab_items_exam_date
+    ON lab_items (examination_ref_code, date_of_examination DESC);
 
 -- ============================================================================
 -- Prescriptions
+-- patient_ref_code removed  (transitive via examination → patient)
+-- raw_payload / content_sha256 removed  (redundant with raw_artifacts)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS prescriptions (
     drug_ref_code           TEXT PRIMARY KEY,
     examination_ref_code    TEXT NOT NULL REFERENCES examinations(examination_ref_code) ON DELETE CASCADE,
-    patient_ref_code        TEXT NOT NULL REFERENCES patients(patient_ref_code) ON DELETE CASCADE,
     notes                   TEXT,
-    raw_payload             JSONB NOT NULL DEFAULT '{}'::jsonb,
-    content_sha256          TEXT,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -189,23 +181,21 @@ CREATE INDEX IF NOT EXISTS idx_prescriptions_exam
 
 -- ============================================================================
 -- Drug Items (individual medications)
+-- patient_ref_code removed  (transitive via prescription → examination → patient)
+-- raw_payload / content_sha256 removed  (redundant with raw_artifacts)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS drug_items (
     drug_item_ref_code      TEXT PRIMARY KEY,
     drug_ref_code           TEXT NOT NULL REFERENCES prescriptions(drug_ref_code) ON DELETE CASCADE,
     examination_ref_code    TEXT NOT NULL REFERENCES examinations(examination_ref_code) ON DELETE CASCADE,
-    patient_ref_code        TEXT NOT NULL REFERENCES patients(patient_ref_code) ON DELETE CASCADE,
     item_order              INTEGER,
     unit_code               TEXT,
     unit_name               TEXT,
     supplies_code           TEXT,
     supplies_name           TEXT,
     canonical_drug_name     TEXT,
-    quantity_raw            TEXT,
-    quantity_num            NUMERIC(12,4),
+    quantity                TEXT,
     uses                    TEXT,
-    raw_payload             JSONB NOT NULL DEFAULT '{}'::jsonb,
-    content_sha256          TEXT,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -213,8 +203,8 @@ CREATE TABLE IF NOT EXISTS drug_items (
 CREATE INDEX IF NOT EXISTS idx_drug_items_drug_ref
     ON drug_items (drug_ref_code);
 
-CREATE INDEX IF NOT EXISTS idx_drug_items_patient
-    ON drug_items (patient_ref_code);
+CREATE INDEX IF NOT EXISTS idx_drug_items_exam
+    ON drug_items (examination_ref_code);
 
 -- ============================================================================
 -- Memory: Profile (preferences, episodic, contextual)

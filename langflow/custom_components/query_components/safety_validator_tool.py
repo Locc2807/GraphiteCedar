@@ -9,20 +9,13 @@ from lfx.schema import Data, Message
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage, HumanMessage
-
-from retrieval.llm_utils import parse_llm_json
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 _SYSTEM_PROMPT = """You are a clinical safety reviewer for a Vietnamese healthcare RAG system.
 You are given the user's query, the generated answer, and the supporting context.
-Your job is to detect safety problems and return STRICT JSON only (no markdown, no prose):
-
-{
-  "is_safe": <bool>,
-  "issues": ["<short description of each issue>"],
-  "revised_answer": "<corrected answer if issues found, else empty string>"
-}
+Your job is to detect safety problems.
 
 Check for:
 1. Hallucination: claims in the answer not supported by the provided context.
@@ -36,8 +29,13 @@ Rules:
 - If minor issues exist (e.g. missing disclaimer), set is_safe=false, list the issues,
   and provide a revised_answer with the disclaimer added.
 - If the answer contains dangerous advice or clear hallucinations, set is_safe=false,
-  list the issues, and provide a corrected revised_answer.
-- Output JSON only."""
+  list the issues, and provide a corrected revised_answer."""
+
+
+class SafetyOutput(BaseModel):
+    is_safe: bool = True
+    issues: list[str] = Field(default_factory=list)
+    revised_answer: str = ""
 
 
 class SafetyValidatorToolComponent(Component):
@@ -127,21 +125,18 @@ class SafetyValidatorToolComponent(Component):
             f"Generated answer:\n{answer_text}\n\n"
             f"Supporting context:\n"
             + ("\n".join(evidence_lines) if evidence_lines else "(no context provided)")
-            + "\n\nReturn the safety JSON now."
         )
 
         try:
-            result = self.llm.invoke(
+            result = self.llm.with_structured_output(SafetyOutput).invoke(
                 [SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
             )
-            data = parse_llm_json(result.content)
+            is_safe = bool(result.is_safe)
+            revised = result.revised_answer or None
         except Exception as exc:
             logger.warning("Safety validation LLM call failed: %s", exc)
             # fail-open: return original answer unchanged
             return Message(text=answer_text, sender="System")
-
-        is_safe = bool(data.get("is_safe", True))
-        revised = data.get("revised_answer", "") or None
 
         if not is_safe and revised:
             return Message(text=revised, sender="System")

@@ -67,7 +67,6 @@ def build_graph_projection(
                 "ImagingReport",
                 ref_code=report.image_analyse_ref_code,
                 image_analyse_ref_code=report.image_analyse_ref_code,
-                patient_ref_code=report.patient_ref_code,
             )
         )
         graph.relationships.append(
@@ -88,7 +87,6 @@ def build_graph_projection(
                 "LabPanel",
                 ref_code=panel.test_ref_code,
                 test_ref_code=panel.test_ref_code,
-                patient_ref_code=panel.patient_ref_code,
             )
         )
         graph.relationships.append(
@@ -100,7 +98,6 @@ def build_graph_projection(
                     "LabResult",
                     ref_code=item.test_item_ref_code,
                     test_item_ref_code=item.test_item_ref_code,
-                    patient_ref_code=item.patient_ref_code,
                     canonical_name=item.canonical_name,
                     date=item.date_of_examination,
                 )
@@ -119,7 +116,6 @@ def build_graph_projection(
                 "Prescription",
                 ref_code=rx.drug_ref_code,
                 drug_ref_code=rx.drug_ref_code,
-                patient_ref_code=rx.patient_ref_code,
             )
         )
         graph.relationships.append(
@@ -131,7 +127,6 @@ def build_graph_projection(
                     "Medication",
                     ref_code=item.drug_item_ref_code,
                     drug_item_ref_code=item.drug_item_ref_code,
-                    patient_ref_code=item.patient_ref_code,
                     canonical_drug_name=item.canonical_drug_name,
                 )
             )

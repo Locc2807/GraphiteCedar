@@ -110,7 +110,6 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                     examination_ref_code=str(
                         report.get("examination_ref_code") or exam_ref
                     ),
-                    patient_ref_code=patient_ref,
                     date_of_examination=blank_to_none(
                         report.get("date_of_examination") or exam_date
                     ),
@@ -118,7 +117,6 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                     action_name=blank_to_none(report.get("action_name")),
                     request=blank_to_none(report.get("request")),
                     summary=blank_to_none(report.get("summary")),
-                    raw_payload=report,
                 )
             )
 
@@ -128,10 +126,8 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                 LabPanel(
                     test_ref,
                     str(panel.get("examination_ref_code") or exam_ref),
-                    patient_ref,
                     blank_to_none(panel.get("action_code")),
                     blank_to_none(panel.get("action_name")),
-                    panel,
                 )
             )
             for item in panel.get("test_items") or []:
@@ -142,7 +138,6 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                         examination_ref_code=str(
                             panel.get("examination_ref_code") or exam_ref
                         ),
-                        patient_ref_code=patient_ref,
                         date_of_examination=exam_date,
                         action_code=blank_to_none(item.get("action_code")),
                         action_name=blank_to_none(item.get("action_name")),
@@ -155,8 +150,6 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                         result_num=parse_number(item.get("results")),
                         unit=blank_to_none(item.get("unit")),
                         normal_value_raw=blank_to_none(item.get("normal_value")),
-
-                        raw_payload=item,
                     )
                 )
 
@@ -166,9 +159,7 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                 Prescription(
                     drug_ref,
                     str(rx.get("examination_ref_code") or exam_ref),
-                    patient_ref,
                     blank_to_none(rx.get("notes")),
-                    rx,
                 )
             )
             for index, item in enumerate(rx.get("drug_items") or []):
@@ -179,7 +170,6 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                         examination_ref_code=str(
                             rx.get("examination_ref_code") or exam_ref
                         ),
-                        patient_ref_code=patient_ref,
                         item_order=index,
                         unit_code=blank_to_none(item.get("unit_code")),
                         unit_name=blank_to_none(item.get("unit_name")),
@@ -193,7 +183,6 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                         quantity_raw=blank_to_none(item.get("quantity")),
                         quantity_num=parse_quantity(item.get("quantity")),
                         uses=blank_to_none(item.get("uses")),
-                        raw_payload=item,
                     )
                 )
     return bundle

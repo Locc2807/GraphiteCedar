@@ -34,7 +34,7 @@ class ClinicalDocumentWriter(Component):
         DataInput(
             name="file_data",
             display_name="File Data",
-            input_types=["Message", "Data"],
+            input_types=["Message"],
             info="Raw clinical JSON from a built-in Read File component.",
         ),
     ]

@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import re
 
-from langchain.chat_models.base import BaseChatModel
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from config.models import QueryAnalysis, RetrievalPlan
@@ -19,10 +19,54 @@ Rules:
 - Set retrieval_plan.sql=true when the query asks for structured/tabular data (labs, drugs, exams).
 - Set retrieval_plan.vector=true when semantic matching of clinical text is needed.
 - Set retrieval_plan.graph=true when patient timeline, medication history, diagnoses, or lab trends are needed.
-- sql_query MUST be a read-only SELECT statement. Never INSERT/UPDATE/DELETE/DROP. Always filter by patient_ref_code.
+- sql_query MUST be a read-only SELECT statement. Never INSERT/UPDATE/DELETE/DROP.
+- For patient filtering: examinations.patient_ref_code is the anchor. Child tables (lab_panels, lab_items, prescriptions, drug_items, image_reports) have NO patient_ref_code column — JOIN through examinations to filter by patient.
 - vector_query should be the rewritten_query or hyde_document text best suited for embedding search.
 - graph_params provides parameters for predefined Cypher patterns (e.g. {"limit": 10}).
-- Match the language of the user's query (Vietnamese or English)."""
+- Match the language of the user's query (Vietnamese or English).
+
+=== PostgreSQL schema (only these tables exist; use ONLY these names) ===
+patients(patient_ref_code TEXT PK, tenant_id TEXT, last_seen_at TIMESTAMP, updated_at TIMESTAMP)
+examinations(
+  examination_ref_code TEXT PK,
+  patient_ref_code TEXT NOT NULL,   -- ONLY anchor for patient filtering
+  date_of_examination DATE,
+  medical_history TEXT,             -- e.g. "Viêm gan B"
+  pathological TEXT,
+  diagnose TEXT,                    -- main diagnosis, e.g. "Viêm gan virus B mạn tính"
+  summary TEXT, note TEXT,
+  blood_pressure_systolic INT,      -- e.g. 135
+  blood_pressure_diastolic INT,     -- e.g. 63
+  heart_rate TEXT, temperature TEXT,
+  breathing_rate TEXT, weight TEXT, height TEXT, bmi TEXT
+)
+lab_panels(test_ref_code TEXT PK, examination_ref_code TEXT, action_name TEXT)
+lab_items(
+  test_item_ref_code TEXT PK, test_ref_code TEXT, examination_ref_code TEXT,
+  date_of_examination DATE, action_name TEXT,
+  canonical_name TEXT,              -- lab marker, e.g. "ALT", "AST"
+  result TEXT,                      -- result value as text
+  unit TEXT, normal_value TEXT
+)
+prescriptions(drug_ref_code TEXT PK, examination_ref_code TEXT, notes TEXT)
+drug_items(
+  drug_item_ref_code TEXT PK, drug_ref_code TEXT, examination_ref_code TEXT,
+  canonical_drug_name TEXT,         -- drug name, e.g. "Boganic"
+  quantity TEXT,                    -- e.g. "20 viên"
+  uses TEXT
+)
+image_reports(image_analyse_ref_code TEXT PK, examination_ref_code TEXT, action_name TEXT, summary TEXT)
+
+=== Allowed SQL tokens ===
+- ONLY use SELECT statements.
+- ONLY reference tables listed above (examinations, lab_items, lab_panels, prescriptions, drug_items, image_reports, patients).
+- NEVER reference non-existent tables like Patient, Diagnosis, Vital, Medication (singular), LabResult, ImagingReport.
+- NEVER reference non-existent columns like patient_ref_code on child tables, result_raw, result_num, quantity_raw, quantity_num.
+- To filter by patient: JOIN child tables through examinations (e.g. JOIN examinations e ON li.examination_ref_code = e.examination_ref_code WHERE e.patient_ref_code = '<code>').
+- For blood pressure: use examinations.blood_pressure_systolic / examinations.blood_pressure_diastolic.
+- For diagnosis/medical_history: use examinations.diagnose / examinations.medical_history.
+- For drug names: use drug_items.canonical_drug_name.
+- For lab marker names: use lab_items.canonical_name."""
 
 
 class QueryAnalyzer:
