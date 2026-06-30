@@ -20,14 +20,14 @@ class PromptBuilderComponent(Component):
             name="analysis",
             display_name="Query Analysis",
             info="QueryAnalysis from Clinical Query Analyzer.",
-            input_types=["Data", "JSON"],
+            input_types=["JSON"],
             required=True,
         ),
         HandleInput(
             name="fused_context",
             display_name="Fused Context",
             info="Fused context from Context Fusion.",
-            input_types=["Data", "JSON"],
+            input_types=["JSON"],
             required=True,
         ),
     ]

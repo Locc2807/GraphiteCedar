@@ -20,7 +20,7 @@ class SQLRetrieverComponent(Component):
             name="analysis",
             display_name="Query Analysis",
             info="QueryAnalysis from Clinical Query Analyzer.",
-            input_types=["Data", "JSON"],
+            input_types=["JSON"],
             required=True,
         ),
         StrInput(
