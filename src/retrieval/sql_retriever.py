@@ -6,8 +6,6 @@ from typing import Any
 
 import psycopg
 
-from config.models import QueryAnalysis, RetrievalCandidate
-
 logger = logging.getLogger(__name__)
 
 # Tables this retriever is allowed to read.
@@ -37,15 +35,15 @@ class SQLRetriever:
 
     def retrieve(
         self,
-        analysis: QueryAnalysis,
+        analysis: dict[str, Any],
         patient_ref_code: str | None,
-    ) -> list[RetrievalCandidate]:
+    ) -> list[dict[str, Any]]:
         """If retrieval_plan.sql is False, return []. Otherwise execute the
-        SLM-generated SELECT and convert rows to RetrievalCandidate objects."""
-        if not analysis.retrieval_plan.sql:
+        SLM-generated SELECT and convert rows to plain dicts."""
+        if not analysis.get("retrieval_plan", {}).get("sql", False):
             return []
 
-        sql_query = getattr(analysis, "sql_query", "") or ""
+        sql_query = analysis.get("sql_query", "") or ""
         if not sql_query:
             logger.warning("SQL retrieval requested but no sql_query provided by SLM.")
             return []
@@ -91,25 +89,17 @@ class SQLRetriever:
         self,
         rows: list[dict[str, Any]],
         sql_query: str,
-    ) -> list[RetrievalCandidate]:
-        candidates: list[RetrievalCandidate] = []
+    ) -> list[dict[str, Any]]:
+        candidates: list[dict[str, Any]] = []
         for idx, row in enumerate(rows):
-            ref = (
-                row.get("chunk_ref_code")
-                or row.get("examination_ref_code")
-                or row.get("test_item_ref_code")
-                or row.get("drug_item_ref_code")
-                or f"sql_row_{idx}"
-            )
             text = self._row_to_text(row)
             candidates.append(
-                RetrievalCandidate(
-                    chunk_ref_code=str(ref),
-                    text=text,
-                    score=1.0 - (idx * 0.01),  # mild ordering penalty
-                    source="sql",
-                    metadata={"row": row, "sql_query": sql_query},
-                )
+                {
+                    **row,
+                    "text": text,
+                    "score": 1.0 - (idx * 0.01),  # mild ordering penalty
+                    "source": "sql",
+                }
             )
         return candidates
 

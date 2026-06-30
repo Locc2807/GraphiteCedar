@@ -43,6 +43,7 @@ class ClinicalQueryAnalyzer(Component):
 
     outputs = [
         Output(display_name="Analysis", name="analysis", method="analyze"),
+        Output(display_name="Message", name="message", method="build_message"),
     ]
 
     def analyze(self) -> Data:
@@ -87,3 +88,16 @@ class ClinicalQueryAnalyzer(Component):
             "vector_query": getattr(analysis, "vector_query", ""),
             "graph_params": getattr(analysis, "graph_params", {}),
         })
+
+    def build_message(self) -> Message:
+        analysis = self.analyze()
+        if analysis.data.get("need_rewrite") and analysis.data.get("rewritten_query"):
+            return Message(text=analysis.data["rewritten_query"])
+        query = self.query
+        if isinstance(query, Message):
+            query_text = query.text
+        elif hasattr(query, "data"):
+            query_text = query.data.get("text", str(query))
+        else:
+            query_text = str(query)
+        return Message(text=query_text)

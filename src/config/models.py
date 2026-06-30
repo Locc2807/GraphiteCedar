@@ -179,40 +179,6 @@ class QueryAnalysis(BaseModel):
 
 
 # ============================================================================
-# Retrieval Results
-# ============================================================================
-
-@dataclass
-class RetrievalCandidate:
-    chunk_ref_code: str
-    text: str
-    score: float
-    source: str  # "sql", "vector", "graph"
-    metadata: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass
-class GraphEvidence:
-    source: str  # "patient_graph", "knowledge_graph"
-    examination_ref_code: str | None
-    text: str
-    data: dict[str, Any] = field(default_factory=dict)
-
-
-# ============================================================================
-# Memory
-# ============================================================================
-
-@dataclass
-class MemoryEntry:
-    memory_key: str
-    memory_value: str
-    memory_type: str  # "profile" or "clinical"
-    confidence: float = 1.0
-    is_active: bool = True
-
-
-# ============================================================================
 # Entity Detection (for knowledge enrichment)
 # ============================================================================
 

@@ -3,14 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from config.models import GraphEvidence, MemoryEntry, RetrievalCandidate
-
 
 def fuse_context(
-    sql_candidates: list[RetrievalCandidate],
-    vector_candidates: list[RetrievalCandidate],
-    graph_evidence: list[GraphEvidence],
-    memory_entries: list[MemoryEntry],
+    sql_candidates: list[dict],
+    vector_candidates: list[dict],
+    graph_evidence: list[dict],
+    memory_entries: list[dict],
     top_k: int = 10,
 ) -> dict[str, Any]:
     """Merge all sources, deduplicate by chunk_ref_code, sort by score.
@@ -19,14 +17,14 @@ def fuse_context(
     - clinical_context: list of text passages (from vector + sql + graph)
     - structured_data: list of dict results from SQL/graph
     - memory_context: list of memory values
-    - all_candidates: merged list of RetrievalCandidate
+    - all_candidates: merged list of dicts
     """
-    merged: list[RetrievalCandidate] = []
+    merged: list[dict] = []
     seen_refs: set[str] = set()
 
     # Vector candidates first (they carry similarity scores).
     for cand in vector_candidates:
-        key = cand.chunk_ref_code or cand.text[:64]
+        key = cand.get("chunk_ref_code") or cand.get("text", "")[:64]
         if key in seen_refs:
             continue
         seen_refs.add(key)
@@ -34,40 +32,38 @@ def fuse_context(
 
     # SQL candidates next.
     for cand in sql_candidates:
-        key = cand.chunk_ref_code or cand.text[:64]
+        key = cand.get("chunk_ref_code") or cand.get("text", "")[:64]
         if key in seen_refs:
             continue
         seen_refs.add(key)
         merged.append(cand)
 
-    # Convert graph evidence to candidates for unified ranking.
+    # Graph evidence: pre-built dicts come from graph_retriever.
     for ev in graph_evidence:
-        key = ev.examination_ref_code or ev.text[:64]
+        key = ev.get("examination_ref_code") or ev.get("text", "")[:64]
         if key in seen_refs:
             continue
         seen_refs.add(key)
-        merged.append(
-            RetrievalCandidate(
-                chunk_ref_code=key,
-                text=ev.text,
-                score=0.5,  # graph evidence has no similarity score; neutral default
-                source=ev.source,
-                metadata=ev.data,
-            )
-        )
+        merged.append(ev)
 
     # Sort by score descending; stable sort preserves source priority on ties.
-    merged.sort(key=lambda c: c.score, reverse=True)
+    merged.sort(key=lambda c: c.get("score", 0.0), reverse=True)
     merged = merged[:top_k]
 
-    clinical_context: list[str] = [c.text for c in merged]
+    clinical_context: list[str] = [c.get("text", "") for c in merged]
     structured_data: list[dict[str, Any]] = [
-        {"source": c.source, "chunk_ref_code": c.chunk_ref_code, "metadata": c.metadata}
+        {
+            "source": c.get("source"),
+            "chunk_ref_code": c.get("chunk_ref_code"),
+            "metadata": c.get("metadata", {}),
+        }
         for c in merged
-        if c.source in ("sql", "patient_graph", "knowledge_graph")
+        if c.get("source") in ("sql", "patient_graph")
     ]
     memory_context: list[str] = [
-        f"{m.memory_key}: {m.memory_value}" for m in memory_entries if m.is_active
+        f"{m.get('memory_key', '')}: {m.get('memory_value', '')}"
+        for m in memory_entries
+        if m.get("is_active", True)
     ]
 
     return {

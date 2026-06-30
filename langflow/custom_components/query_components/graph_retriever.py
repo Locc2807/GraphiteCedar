@@ -37,9 +37,7 @@ class GraphRetrieverComponent(Component):
         Output(display_name="Evidence", name="evidence", method="retrieve"),
     ]
 
-    def retrieve(self) -> Data:
-        from config.models import QueryAnalysis, RetrievalPlan
-
+    def retrieve(self) -> list[Data]:
         raw = {}
         val = self.analysis
         if val is not None:
@@ -51,25 +49,12 @@ class GraphRetrieverComponent(Component):
                 raw = val
 
         if not raw:
-            return Data(data={"evidence": [], "source": "patient_graph", "error": "No analysis data"})
+            return []
 
         # Always run graph retrieval for downstream context fusion
-        plan = RetrievalPlan(
-            sql=raw.get("retrieval_plan", {}).get("sql", False),
-            vector=raw.get("retrieval_plan", {}).get("vector", False),
-            graph=True,
-        )
-        analysis = QueryAnalysis(
-            user_intent=raw.get("user_intent", ""),
-            patient_scope=raw.get("patient_scope"),
-            need_rewrite=raw.get("need_rewrite", False),
-            rewritten_query=raw.get("rewritten_query", ""),
-            need_hyde=raw.get("need_hyde", False),
-            hyde_document=raw.get("hyde_document", ""),
-            retrieval_plan=plan,
-            intent_classification=raw.get("intent_classification", "general"),
-            confidence=raw.get("confidence", 1.0),
-        )
+        if "retrieval_plan" not in raw or not isinstance(raw["retrieval_plan"], dict):
+            raw["retrieval_plan"] = {}
+        raw["retrieval_plan"]["graph"] = True
 
         patient_ref = self.patient_ref_code or raw.get("patient_scope") or None
         settings = get_settings()
@@ -77,10 +62,5 @@ class GraphRetrieverComponent(Component):
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
         )
         retriever = _GraphRetriever(neo4j)
-        evidence = retriever.retrieve(analysis, patient_ref)
-        return Data(data={
-            "evidence": [e.__dict__ for e in evidence],
-            "source": "patient_graph",
-            "query_intent": analysis.intent_classification,
-            "evidence_count": len(evidence),
-        })
+        candidates = retriever.retrieve(raw, patient_ref)
+        return [Data(data=c) for c in candidates]

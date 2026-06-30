@@ -10,8 +10,6 @@ from langchain.chat_models.base import BaseChatModel
 from langchain_core.messages import SystemMessage, HumanMessage
 from pydantic import BaseModel, Field
 
-from config.models import MemoryEntry
-
 logger = logging.getLogger(__name__)
 
 # Map memory_type -> (table, id_column)
@@ -56,13 +54,13 @@ class MemoryManager:
         self,
         patient_ref_code: str,
         memory_type: str | None = None,
-    ) -> list[MemoryEntry]:
+    ) -> list[dict[str, Any]]:
         """Get active memories for a patient, optionally filtered by type."""
-        entries: list[MemoryEntry] = []
+        entries: list[dict[str, Any]] = []
         tables = self._tables_for(memory_type)
         for table, _id_col in tables:
             rows = self._query_table(table, patient_ref_code, keyword=None)
-            entries.extend(self._rows_to_entries(rows, self._type_for_table(table)))
+            entries.extend(self._rows_to_dicts(rows, self._type_for_table(table)))
         return entries
 
     def search_memory(
@@ -70,13 +68,13 @@ class MemoryManager:
         patient_ref_code: str,
         query: str,
         memory_type: str | None = None,
-    ) -> list[MemoryEntry]:
+    ) -> list[dict[str, Any]]:
         """Search memories by keyword in memory_key or memory_value (ILIKE)."""
-        entries: list[MemoryEntry] = []
+        entries: list[dict[str, Any]] = []
         tables = self._tables_for(memory_type)
         for table, _id_col in tables:
             rows = self._query_table(table, patient_ref_code, keyword=query)
-            entries.extend(self._rows_to_entries(rows, self._type_for_table(table)))
+            entries.extend(self._rows_to_dicts(rows, self._type_for_table(table)))
         return entries
 
     # ------------------------------------------------------------------
@@ -145,7 +143,7 @@ class MemoryManager:
         query: str,
         answer: str,
         llm: BaseChatModel,
-    ) -> list[MemoryEntry]:
+    ) -> list[dict[str, Any]]:
         """Use LLM to extract personalization facts from query+answer, then store them."""
         user_prompt = (
             f"Patient ref code: {patient_ref_code}\n"
@@ -161,20 +159,22 @@ class MemoryManager:
             logger.warning("Memory extraction LLM call failed: %s", exc)
             return []
 
-        stored: list[MemoryEntry] = []
+        stored: list[dict[str, Any]] = []
         for fact in facts:
             if not fact.memory_key or not fact.memory_value:
                 continue
             mtype = fact.memory_type if fact.memory_type in _TABLE_MAP else "profile"
             if self.add_memory(patient_ref_code, fact.memory_key, fact.memory_value, mtype, fact.confidence):
                 stored.append(
-                    MemoryEntry(
-                        memory_key=fact.memory_key,
-                        memory_value=fact.memory_value,
-                        memory_type=mtype,
-                        confidence=fact.confidence,
-                        is_active=True,
-                    )
+                    {
+                        "memory_key": fact.memory_key,
+                        "memory_value": fact.memory_value,
+                        "memory_type": mtype,
+                        "confidence": fact.confidence,
+                        "is_active": True,
+                        "text": fact.memory_value,
+                        "source": "memory",
+                    }
                 )
         return stored
 
@@ -227,15 +227,14 @@ class MemoryManager:
                 cols = [col.name for col in cur.description]
                 return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
 
-    def _rows_to_entries(self, rows: list[dict[str, Any]], memory_type: str) -> list[MemoryEntry]:
+    def _rows_to_dicts(self, rows: list[dict[str, Any]], memory_type: str) -> list[dict[str, Any]]:
         return [
-            MemoryEntry(
-                memory_key=row.get("memory_key", ""),
-                memory_value=row.get("memory_value", ""),
-                memory_type=memory_type,
-                confidence=float(row.get("confidence", 1.0)),
-                is_active=bool(row.get("is_active", True)),
-            )
+            {
+                **row,
+                "text": row.get("memory_value", ""),
+                "source": "memory",
+                "memory_type": memory_type,
+            }
             for row in rows
         ]
 

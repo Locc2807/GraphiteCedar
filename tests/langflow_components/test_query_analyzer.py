@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
 from lfx.schema import Data, Message
 
 
@@ -113,3 +114,78 @@ def test_analyze_with_plain_string_query():
     result = comp.analyze()
     assert isinstance(result, Data)
     assert result.data["user_intent"] == "Kiểm tra men gan"
+
+
+def test_build_message_rewritten():
+    """build_message() returns Message with rewritten_query when need_rewrite=True."""
+    from query_components.query_analyzer import ClinicalQueryAnalyzer
+    from config.models import QueryAnalysis, RetrievalPlan
+
+    comp = ClinicalQueryAnalyzer.__new__(ClinicalQueryAnalyzer)
+    comp.query = Message(text="original query text")
+    comp.patient_ref_code = ""
+
+    mock_llm = MagicMock()
+    mock_structured = MagicMock()
+    mock_structured.invoke.return_value = QueryAnalysis(
+        user_intent="search",
+        patient_scope=None,
+        need_rewrite=True,
+        rewritten_query="rewritten text",
+        need_hyde=False,
+        hyde_document="",
+        retrieval_plan=RetrievalPlan(sql=False, vector=True, graph=False),
+        intent_classification="general",
+        confidence=0.9,
+        sql_query="",
+        vector_query="rewritten text",
+        graph_params={},
+    )
+    mock_llm.with_structured_output.return_value = mock_structured
+    comp.llm = mock_llm
+
+    result = comp.build_message()
+    assert isinstance(result, Message)
+    assert result.text == "rewritten text"
+
+
+@pytest.mark.parametrize(
+    "query_input,expected_text",
+    [
+        (Message(text="original query text"), "original query text"),
+        (Data(data={"text": "original query text"}), "original query text"),
+        ("original query text", "original query text"),
+    ],
+    ids=["Message_input", "Data_input", "str_input"],
+)
+def test_build_message_original(query_input, expected_text):
+    """build_message() with need_rewrite=False returns original query text, unwrapping Message/Data/str."""
+    from query_components.query_analyzer import ClinicalQueryAnalyzer
+    from config.models import QueryAnalysis, RetrievalPlan
+
+    comp = ClinicalQueryAnalyzer.__new__(ClinicalQueryAnalyzer)
+    comp.query = query_input
+    comp.patient_ref_code = ""
+
+    mock_llm = MagicMock()
+    mock_structured = MagicMock()
+    mock_structured.invoke.return_value = QueryAnalysis(
+        user_intent="search",
+        patient_scope=None,
+        need_rewrite=False,
+        rewritten_query="",
+        need_hyde=False,
+        hyde_document="",
+        retrieval_plan=RetrievalPlan(sql=False, vector=True, graph=False),
+        intent_classification="general",
+        confidence=0.9,
+        sql_query="",
+        vector_query="original query text",
+        graph_params={},
+    )
+    mock_llm.with_structured_output.return_value = mock_structured
+    comp.llm = mock_llm
+
+    result = comp.build_message()
+    assert isinstance(result, Message)
+    assert result.text == expected_text

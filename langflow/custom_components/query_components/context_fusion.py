@@ -5,7 +5,7 @@ from lfx.custom import Component
 from lfx.io import HandleInput, Output
 from lfx.schema import Data
 
-from retrieval.context_fusion import fuse_context, RetrievalCandidate, GraphEvidence, MemoryEntry
+from retrieval.context_fusion import fuse_context
 
 
 class ContextFusionComponent(Component):
@@ -65,94 +65,42 @@ class ContextFusionComponent(Component):
         vector_data = _payload(vec_raw)
         if isinstance(vec_raw, list):
             vector_candidates = [
-                RetrievalCandidate(
-                    chunk_ref_code=item.data.get("chunk_ref_code", item.data.get("id", "")),
-                    text=item.data.get("text", ""),
-                    score=float(item.data.get("score", 0.0)),
-                    source=item.data.get("source", "vector"),
-                    metadata={k: v for k, v in item.data.items() if k not in ("text", "chunk_ref_code", "score", "id")},
-                )
+                item.data if hasattr(item, "data") and isinstance(item.data, dict)
+                else (item if isinstance(item, dict) else {})
                 for item in vec_raw
-                if hasattr(item, "data") and isinstance(item.data, dict)
             ]
+            vector_candidates = [c for c in vector_candidates if c]
         elif isinstance(vector_data.get("text"), str):
             # Single hit wrapped in one Data
-            vector_candidates = [
-                RetrievalCandidate(
-                    chunk_ref_code=vector_data.get("chunk_ref_code", vector_data.get("id", "")),
-                    text=vector_data.get("text", ""),
-                    score=float(vector_data.get("score", 0.0)),
-                    source=vector_data.get("source", "vector"),
-                    metadata={k: v for k, v in vector_data.items() if k not in ("text", "chunk_ref_code", "score", "id")},
-                )
-            ]
+            vector_candidates = [vector_data]
         elif isinstance(vector_data.get("data"), list):
             vector_items = vector_data["data"]
             vector_candidates = [
-                RetrievalCandidate(
-                    chunk_ref_code=item.get("chunk_ref_code", item.get("id", "")),
-                    text=item.get("text", ""),
-                    score=float(item.get("score", 0.0)),
-                    source=item.get("source", "vector"),
-                    metadata=item.get("metadata", {}),
-                )
+                item if isinstance(item, dict) else {}
                 for item in vector_items
-                if isinstance(item, dict)
             ]
+            vector_candidates = [c for c in vector_candidates if c]
         else:
             vector_candidates = []
 
-        # SQL candidates: shape {"candidates": [...]}; dedup by chunk_ref_code.
-        sql_data = _payload(self.sql_candidates)
-        sql_items = sql_data.get("candidates", [])
-        seen = {c.chunk_ref_code for c in vector_candidates if c.chunk_ref_code}
-        sql_candidates = []
-        for item in sql_items:
-            if not isinstance(item, dict):
-                continue
-            ref = item.get("chunk_ref_code", "")
-            if ref and ref in seen:
-                continue
-            sql_candidates.append(
-                RetrievalCandidate(
-                    chunk_ref_code=ref,
-                    text=item.get("text", ""),
-                    score=float(item.get("score", 0.0)),
-                    source=item.get("source", "sql"),
-                    metadata=item.get("metadata", {}),
-                )
-            )
-            if ref:
-                seen.add(ref)
+        def _extract(raw, fallback_key):
+            if isinstance(raw, list):
+                res = []
+                for item in raw:
+                    if hasattr(item, "data") and isinstance(item.data, dict):
+                        res.append(item.data)
+                    elif isinstance(item, dict):
+                        res.append(item)
+                return res
+            payload = _payload(raw)
+            items = payload.get(fallback_key, [])
+            if isinstance(items, list):
+                return [item for item in items if isinstance(item, dict)]
+            return []
 
-        # Graph evidence: shape {"evidence": [...]}.
-        graph_data = _payload(self.graph_evidence)
-        graph_entries = graph_data.get("evidence", [])
-        graph_evidence = [
-            GraphEvidence(
-                source=ev.get("source", "patient_graph"),
-                examination_ref_code=ev.get("examination_ref_code"),
-                text=ev.get("text", ""),
-                data=ev.get("data", {}),
-            )
-            for ev in graph_entries
-            if isinstance(ev, dict)
-        ]
-
-        # Memory: MemoryRetrieval emits {"memory": [...]}.
-        mem_data = _payload(self.memory_entries)
-        mem_entries = mem_data.get("memory", [])
-        memory_entries = [
-            MemoryEntry(
-                memory_key=entry.get("memory_key", ""),
-                memory_value=entry.get("memory_value", ""),
-                memory_type=entry.get("memory_type", "profile"),
-                confidence=float(entry.get("confidence", 1.0)),
-                is_active=bool(entry.get("is_active", True)),
-            )
-            for entry in mem_entries
-            if isinstance(entry, dict)
-        ]
+        sql_candidates = _extract(self.sql_candidates, "candidates")
+        graph_evidence = _extract(self.graph_evidence, "evidence")
+        memory_entries = _extract(self.memory_entries, "memory")
 
         fused = fuse_context(sql_candidates, vector_candidates, graph_evidence, memory_entries)
         return Data(data={

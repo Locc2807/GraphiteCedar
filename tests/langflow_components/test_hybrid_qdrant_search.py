@@ -27,7 +27,7 @@ def _make_fake_point(point_id, score, text, chunk_ref_code="CHK001", patient_ref
 @patch("qdrant_client.QdrantClient")
 def test_dense_only_search_returns_list_data(mock_qc):
     """search() in dense-only mode returns list[Data] sorted by score desc."""
-    from chat_components.hybrid_qdrant_search import HybridQdrantSearch
+    from query_components.hybrid_qdrant_search import HybridQdrantSearch
 
     comp = HybridQdrantSearch.__new__(HybridQdrantSearch)
     comp.search_query = Message(text="huyết áp")
@@ -61,7 +61,7 @@ def test_dense_only_search_returns_list_data(mock_qc):
 @patch("qdrant_client.QdrantClient")
 def test_search_with_analysis_filter(mock_qc):
     """search() applies patient_scope filter from analysis data."""
-    from chat_components.hybrid_qdrant_search import HybridQdrantSearch
+    from query_components.hybrid_qdrant_search import HybridQdrantSearch
 
     comp = HybridQdrantSearch.__new__(HybridQdrantSearch)
     comp.search_query = Message(text="men gan")

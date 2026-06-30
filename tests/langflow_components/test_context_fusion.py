@@ -50,7 +50,7 @@ def test_fuse_combines_all_sources():
 
     # Check metrics
     assert res_data["input_vector"] == 2
-    assert res_data["input_sql"] == 1  # 1 unique SQL candidate added (duplicate skipped)
+    assert res_data["input_sql"] == 2  # raw input count (2 SQL candidates fed); dedup handled inside fuse_context
     assert res_data["input_graph"] == 1
     assert res_data["input_memory"] == 2
 

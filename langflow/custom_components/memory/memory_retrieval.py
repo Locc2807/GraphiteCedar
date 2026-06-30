@@ -29,17 +29,14 @@ class MemoryRetrievalComponent(Component):
         Output(display_name="Memory Entries", name="memory_entries", method="retrieve"),
     ]
 
-    def retrieve(self) -> Data:
+    def retrieve(self) -> list[Data]:
         patient_ref = self.patient_ref_code or None
 
         if not patient_ref:
-            return Data(data={"memory": [], "memory_count": 0})
+            return []
 
         settings = get_settings()
         manager = MemoryManager(settings.postgres_dsn)
         entries = manager.get_memory(patient_ref)
 
-        return Data(data={
-            "memory": [m.__dict__ for m in entries],
-            "memory_count": len(entries),
-        })
+        return [Data(data=entry) for entry in entries]

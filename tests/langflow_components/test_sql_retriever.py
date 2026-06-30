@@ -27,15 +27,14 @@ def _make_analysis_data(**overrides):
 
 
 def test_retrieve_returns_candidates():
-    """retrieve() returns Data with candidates list and source=sql."""
+    """retrieve() returns list of Data candidates and source=sql."""
     from query_components.sql_retriever import SQLRetrieverComponent
 
     comp = SQLRetrieverComponent.__new__(SQLRetrieverComponent)
     comp.analysis = _make_analysis_data()
     comp.patient_ref_code = "DR180001474"
 
-    mock_candidate = MagicMock()
-    mock_candidate.__dict__ = {
+    mock_candidate = {
         "chunk_ref_code": "CHUNK001",
         "text": "ALT 23.34 U/l",
         "score": 0.95,
@@ -50,18 +49,18 @@ def test_retrieve_returns_candidates():
         mock_settings.return_value = MagicMock(postgres_dsn="postgresql://app:app@postgres:5432/graph_rag")
         result = comp.retrieve()
 
-    assert isinstance(result, Data)
-    data = result.data
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert isinstance(result[0], Data)
+    data = result[0].data
     assert data["source"] == "sql"
-    assert data["candidate_count"] == 1
-    assert isinstance(data["candidates"], list)
-    assert data["candidates"][0]["chunk_ref_code"] == "CHUNK001"
-    assert data["candidates"][0]["text"] == "ALT 23.34 U/l"
-    assert data["query_intent"] == "lab_review"
+    assert data["chunk_ref_code"] == "CHUNK001"
+    assert data["text"] == "ALT 23.34 U/l"
+    assert data["score"] == 0.95
 
 
 def test_retrieve_empty_analysis():
-    """retrieve() with empty analysis returns error Data."""
+    """retrieve() with empty analysis returns empty list."""
     from query_components.sql_retriever import SQLRetrieverComponent
 
     comp = SQLRetrieverComponent.__new__(SQLRetrieverComponent)
@@ -70,14 +69,12 @@ def test_retrieve_empty_analysis():
 
     result = comp.retrieve()
 
-    assert isinstance(result, Data)
-    assert result.data["source"] == "sql"
-    assert result.data["candidates"] == []
-    assert "error" in result.data
+    assert isinstance(result, list)
+    assert result == []
 
 
 def test_retrieve_dict_input():
-    """retrieve() accepts plain dict as analysis input."""
+    """retrieve() accepts plain dict as analysis input and falls back to patient_scope."""
     from query_components.sql_retriever import SQLRetrieverComponent
 
     comp = SQLRetrieverComponent.__new__(SQLRetrieverComponent)
@@ -92,5 +89,8 @@ def test_retrieve_dict_input():
         mock_settings.return_value = MagicMock(postgres_dsn="postgresql://app:app@postgres:5432/graph_rag")
         result = comp.retrieve()
 
-    assert isinstance(result, Data)
-    assert result.data["candidate_count"] == 0
+    assert isinstance(result, list)
+    assert len(result) == 0
+    mock_retriever.retrieve.assert_called_once()
+    args, _ = mock_retriever.retrieve.call_args
+    assert args[1] == "DR180001474"

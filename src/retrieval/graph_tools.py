@@ -5,7 +5,6 @@ import logging
 from typing import Any
 
 from config.clients import Neo4jClient
-from config.models import GraphEvidence, QueryAnalysis
 
 logger = logging.getLogger(__name__)
 
@@ -72,22 +71,22 @@ class GraphRetriever:
 
     def retrieve(
         self,
-        analysis: QueryAnalysis,
+        analysis: dict[str, Any],
         patient_ref_code: str | None,
-    ) -> list[GraphEvidence]:
+    ) -> list[dict[str, Any]]:
         """If retrieval_plan.graph is False, return []. Otherwise execute the
         predefined Cypher pattern matching the intent classification."""
-        if not analysis.retrieval_plan.graph:
+        if not analysis.get("retrieval_plan", {}).get("graph", False):
             return []
         if not patient_ref_code:
             logger.warning("Graph retrieval requested without a patient_ref_code.")
             return []
 
-        intent = analysis.intent_classification or "general"
+        intent = analysis.get("intent_classification", "general") or "general"
         pattern = _GRAPH_PATTERNS.get(intent) or _GRAPH_PATTERNS["general"]
 
         params: dict[str, Any] = {"patient_ref_code": patient_ref_code}
-        graph_params = getattr(analysis, "graph_params", {}) or {}
+        graph_params = analysis.get("graph_params", {}) or {}
         limit = graph_params.get("limit", self.default_limit)
         try:
             params["limit"] = int(limit)
@@ -106,18 +105,17 @@ class GraphRetriever:
         self,
         records: list[dict[str, Any]],
         intent: str,
-    ) -> list[GraphEvidence]:
-        evidence: list[GraphEvidence] = []
+    ) -> list[dict[str, Any]]:
+        evidence: list[dict[str, Any]] = []
         for record in records:
-            exam_ref = record.get("examination_ref_code")
-            text = self._record_to_text(record)
             evidence.append(
-                GraphEvidence(
-                    source="patient_graph",
-                    examination_ref_code=exam_ref,
-                    text=text,
-                    data={**record, "intent": intent},
-                )
+                {
+                    **record,
+                    "text": self._record_to_text(record),
+                    "score": 0.5,
+                    "source": "patient_graph",
+                    "intent": intent,
+                }
             )
         return evidence
 

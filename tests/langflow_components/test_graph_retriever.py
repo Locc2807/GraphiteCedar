@@ -34,15 +34,15 @@ def test_retrieve_returns_evidence():
     comp.analysis = _make_analysis_data()
     comp.patient_ref_code = "DR180001474"
 
-    mock_evidence = MagicMock()
-    mock_evidence.__dict__ = {
+    dict_evidence = {
         "source": "patient_graph",
         "examination_ref_code": "EXAM001",
         "text": "Bệnh nhân có tiền sử gan nhiễm mỡ",
         "data": {"limit": 10},
+        "intent": "lab_review",
     }
     mock_retriever = MagicMock()
-    mock_retriever.retrieve.return_value = [mock_evidence]
+    mock_retriever.retrieve.return_value = [dict_evidence]
 
     with patch("query_components.graph_retriever._GraphRetriever", return_value=mock_retriever), \
          patch("query_components.graph_retriever.Neo4jClient") as mock_client, \
@@ -54,18 +54,18 @@ def test_retrieve_returns_evidence():
         )
         result = comp.retrieve()
 
-    assert isinstance(result, Data)
-    data = result.data
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert isinstance(result[0], Data)
+    data = result[0].data
     assert data["source"] == "patient_graph"
-    assert data["evidence_count"] == 1
-    assert isinstance(data["evidence"], list)
-    assert data["evidence"][0]["examination_ref_code"] == "EXAM001"
-    assert data["evidence"][0]["text"] == "Bệnh nhân có tiền sử gan nhiễm mỡ"
-    assert data["query_intent"] == "lab_review"
+    assert data["examination_ref_code"] == "EXAM001"
+    assert data["text"] == "Bệnh nhân có tiền sử gan nhiễm mỡ"
+    assert data["intent"] == "lab_review"
 
 
 def test_retrieve_empty_analysis():
-    """retrieve() with empty analysis returns empty evidence Data."""
+    """retrieve() with empty analysis returns empty list."""
     from query_components.graph_retriever import GraphRetrieverComponent
 
     comp = GraphRetrieverComponent.__new__(GraphRetrieverComponent)
@@ -74,7 +74,5 @@ def test_retrieve_empty_analysis():
 
     result = comp.retrieve()
 
-    assert isinstance(result, Data)
-    assert result.data["source"] == "patient_graph"
-    assert result.data["evidence"] == []
-    assert "error" in result.data
+    assert isinstance(result, list)
+    assert len(result) == 0
