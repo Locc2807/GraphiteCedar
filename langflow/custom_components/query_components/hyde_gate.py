@@ -17,14 +17,13 @@ from langchain_core.messages import HumanMessage, SystemMessage
 logger = logging.getLogger(__name__)
 
 _HYDE_SYSTEM_PROMPT = """\
-You are a Vietnamese clinical document generator for a healthcare RAG system.
-Given a clinical query, write a SHORT hypothetical clinical document paragraph
-(3-5 sentences) that a real medical record might contain to answer the query.
+Bạn là trình tạo văn bản lâm sàng cho hệ thống RAG y tế tiếng Việt.
+Với một truy vấn lâm sàng, hãy viết một đoạn văn bản giả lập NGẮN (3-5 câu) — giống như đoạn mà bệnh án thực có thể chứa để trả lời truy vấn đó.
 
-Rules:
-- Write in the same language as the user query (Vietnamese or English).
-- Include realistic clinical details: lab values, drug names, diagnoses.
-- Output the paragraph only, no JSON, no markdown, no explanation."""
+Quy tắc:
+- Dùng cùng ngôn ngữ với truy vấn người dùng (tiếng Việt hoặc tiếng Anh).
+- Bao gồm chi tiết lâm sàng thực tế: kết quả xét nghiệm, tên thuốc, chẩn đoán.
+- Chỉ xuất đoạn văn, không JSON, không markdown, không giải thích."""
 
 
 class HyDEGateComponent(Component):

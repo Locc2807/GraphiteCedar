@@ -165,6 +165,7 @@ class QueryAnalysis(BaseModel):
     patient_scope: str | None = None
     need_rewrite: bool = False
     rewritten_query: str = ""
+    message: str = ""  # Câu hỏi THỰC SỰ cho downstream (gốc hoặc viết lại). Đây là text query mà SQL/vector/graph retriever sẽ dùng.
     need_hyde: bool = False
     hyde_document: str = ""
     retrieval_plan: RetrievalPlan = Field(default_factory=RetrievalPlan)

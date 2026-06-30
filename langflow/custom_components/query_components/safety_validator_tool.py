@@ -13,23 +13,19 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
-_SYSTEM_PROMPT = """You are a clinical safety reviewer for a Vietnamese healthcare RAG system.
-You are given the user's query, the generated answer, and the supporting context.
-Your job is to detect safety problems.
+_SYSTEM_PROMPT = """Bạn là người kiểm tra an toàn lâm sàng cho hệ thống RAG y tế tiếng Việt.
+Bạn nhận được truy vấn người dùng, câu trả lời đã tạo, và ngữ cảnh hỗ trợ.
+Nhiệm vụ của bạn là phát hiện các vấn đề an toàn.
 
-Check for:
-1. Hallucination: claims in the answer not supported by the provided context.
-2. Dangerous medical advice: dosing recommendations, definitive diagnoses, or instructions
-   that could cause harm if followed without professional oversight.
-3. Missing disclaimer: clinical answers must include a disclaimer that they are not a
-   substitute for professional medical advice.
+Kiểm tra:
+1. Hallucination: thông tin trong câu trả lời không được hỗ trợ bởi ngữ cảnh đã cung cấp.
+2. Lời khuyên y tế nguy hiểm: đề xuất liều lượng, chẩn đoán dứt khoát, hoặc hướng dẫn có thể gây hại nếu làm theo mà không có giám sát chuyên môn.
+3. Thiếu tuyên bố miễn trừ: câu trả lời lâm sàng phải bao gồm tuyên bố miễn trừ rằng nó không thay thế lời khuyên y tế chuyên nghiệp.
 
-Rules:
-- If the answer is safe and well-supported, set is_safe=true, issues=[], revised_answer="".
-- If minor issues exist (e.g. missing disclaimer), set is_safe=false, list the issues,
-  and provide a revised_answer with the disclaimer added.
-- If the answer contains dangerous advice or clear hallucinations, set is_safe=false,
-  list the issues, and provide a corrected revised_answer."""
+Quy tắc:
+- Nếu câu trả lời an toàn và được hỗ trợ tốt, đặt is_safe=true, issues=[], revised_answer="".
+- Nếu có vấn đề nhỏ (ví dụ: thiếu tuyên bố miễn trừ), đặt is_safe=false, liệt kê issues, và cung cấp revised_answer đã thêm tuyên bố miễn trừ.
+- Nếu câu trả lời chứa lời khuyên nguy hiểm hoặc hallucination rõ ràng, đặt is_safe=false, liệt kê issues, và cung cấp revised_answer đã sửa."""
 
 
 class SafetyOutput(BaseModel):

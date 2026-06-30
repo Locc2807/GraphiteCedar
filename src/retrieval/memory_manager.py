@@ -20,14 +20,14 @@ _TABLE_MAP: dict[str, tuple[str, str]] = {
     "clinical": ("memory_clinical", "memory_clinical_id"),
 }
 
-_EXTRACT_SYSTEM_PROMPT = """You are a memory extractor for a Vietnamese healthcare RAG system.
-Given a user query and the assistant's answer, extract durable personalization facts about the patient.
-Rules:
-- Extract only durable facts (preferences, allergies, chronic conditions, family history, lifestyle).
-- Do NOT extract transient clinical values (today's lab result, today's dose).
-- memory_type must be "profile" or "clinical".
-- If no durable facts are present, return facts: [].
-- Use the same language as the user query (Vietnamese or English)."""
+_EXTRACT_SYSTEM_PROMPT = """Bạn là người trích xuất bộ nhớ cho hệ thống RAG y tế tiếng Việt.
+Dựa vào truy vấn người dùng và câu trả lời của trợ lý, hãy trích xuất các thông tin cá nhân hóa lâu dài về bệnh nhân.
+Quy tắc:
+- Chỉ trích xuất thông tin lâu dài (sở thích, dị ứng, bệnh mãn tính, tiền sử gia đình, lối sống).
+- KHÔNG trích xuất các chỉ số lâm sàng tạm thời (kết quả xét nghiệm hôm nay, liều dùng hôm nay).
+- memory_type phải là "profile" hoặc "clinical".
+- Nếu không có thông tin lâu dài nào xuất hiện, trả về facts: [].
+- Dùng cùng ngôn ngữ với truy vấn người dùng (tiếng Việt hoặc tiếng Anh)."""
 
 
 class _MemoryFact(BaseModel):

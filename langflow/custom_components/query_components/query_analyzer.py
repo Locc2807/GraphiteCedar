@@ -69,6 +69,7 @@ class ClinicalQueryAnalyzer(Component):
         analyzer = QueryAnalyzer(llm)
         analysis = analyzer.analyze(query_text, patient_ref)
         return Data(data={
+            "message": analysis.message,
             "user_intent": analysis.user_intent,
             "patient_scope": analysis.patient_scope,
             "need_rewrite": analysis.need_rewrite,
