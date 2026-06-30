@@ -95,6 +95,13 @@ class HybridQdrantSearch(Component):
             elif isinstance(val, dict):
                 raw = val
 
+        # Guard: no analysis data (when analysis is connected) or vector search not requested
+        if self.analysis is not None and not raw:
+            return []
+        retrieval_plan = raw.get("retrieval_plan", {}) or {}
+        if isinstance(retrieval_plan, dict) and retrieval_plan.get("vector") is False:
+            return []
+
         # Build filter from analysis hints
         filter_conditions = []
         patient_scope = raw.get("patient_scope")
@@ -182,7 +189,7 @@ class HybridQdrantSearch(Component):
         sparse_values = [p[1] for p in pairs]
 
         dense_prefetch = models.Prefetch(
-            query=models.NamedVector(name="text_dense", vector=dense_vec),
+            query=dense_vec,
             using="text_dense",
             limit=k,
             filter=query_filter,
