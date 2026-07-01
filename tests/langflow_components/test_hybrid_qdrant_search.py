@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from lfx.schema import Data, Message
+from lfx.schema import Data, Message, DataFrame
 
 
 def _make_fake_point(point_id, score, text, chunk_ref_code="CHK001", patient_ref_code="DR180001474"):
@@ -51,11 +51,12 @@ def test_dense_only_search_returns_list_data(mock_qc):
     mock_qc.return_value = mock_client
 
     result = comp.search()
+    records = result.to_dict(orient="records")
 
-    assert isinstance(result, list)
-    assert len(result) == 2
-    assert result[0].data["score"] >= result[1].data["score"]
-    assert result[0].data["source"] == "vector"
+    assert isinstance(result, DataFrame)
+    assert len(records) == 2
+    assert records[0]["score"] >= records[1]["score"]
+    assert records[0]["source"] == "vector"
 
 
 @patch("qdrant_client.QdrantClient")
@@ -84,7 +85,8 @@ def test_search_with_analysis_filter(mock_qc):
     mock_qc.return_value = mock_client
 
     result = comp.search()
+    records = result.to_dict(orient="records")
 
-    assert isinstance(result, list)
-    assert len(result) == 1
-    assert result[0].data["text"] == "GOT/ALT result"
+    assert isinstance(result, DataFrame)
+    assert len(records) == 1
+    assert records[0]["text"] == "GOT/ALT result"

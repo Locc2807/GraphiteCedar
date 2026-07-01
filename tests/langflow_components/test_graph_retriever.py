@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from lfx.schema import Data
+from lfx.schema import Data, DataFrame
 
 
 def _make_analysis_data(**overrides):
@@ -54,10 +54,10 @@ def test_retrieve_returns_evidence():
         )
         result = comp.retrieve()
 
-    assert isinstance(result, list)
+    assert isinstance(result, DataFrame)
     assert len(result) == 1
-    assert isinstance(result[0], Data)
-    data = result[0].data
+    records = result.to_dict(orient="records")
+    data = records[0]
     assert data["source"] == "patient_graph"
     assert data["examination_ref_code"] == "EXAM001"
     assert data["text"] == "Bệnh nhân có tiền sử gan nhiễm mỡ"
@@ -74,5 +74,5 @@ def test_retrieve_empty_analysis():
 
     result = comp.retrieve()
 
-    assert isinstance(result, list)
+    assert isinstance(result, DataFrame)
     assert len(result) == 0
