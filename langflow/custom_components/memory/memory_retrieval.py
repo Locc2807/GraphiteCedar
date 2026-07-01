@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import Output, StrInput
-from lfx.schema import Data
+from lfx.schema import DataFrame
 
 from config.config import get_settings
 from retrieval.memory_manager import MemoryManager
@@ -29,14 +29,14 @@ class MemoryRetrievalComponent(Component):
         Output(display_name="Memory Entries", name="memory_entries", method="retrieve"),
     ]
 
-    def retrieve(self) -> list[Data]:
+    def retrieve(self) -> DataFrame:
         patient_ref = self.patient_ref_code or None
 
         if not patient_ref:
-            return []
+            return DataFrame([])
 
         settings = get_settings()
         manager = MemoryManager(settings.postgres_dsn)
         entries = manager.get_memory(patient_ref)
 
-        return [Data(data=entry) for entry in entries]
+        return DataFrame(entries)

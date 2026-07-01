@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import HandleInput, Output, StrInput
-from lfx.schema import Data
+from lfx.schema import Data, DataFrame
 
 from config.config import get_settings
 from config.clients import Neo4jClient
@@ -37,7 +37,7 @@ class GraphRetrieverComponent(Component):
         Output(display_name="Evidence", name="evidence", method="retrieve"),
     ]
 
-    def retrieve(self) -> list[Data]:
+    def retrieve(self) -> DataFrame:
         raw = {}
         val = self.analysis
         if val is not None:
@@ -49,7 +49,7 @@ class GraphRetrieverComponent(Component):
                 raw = val
 
         if not raw:
-            return []
+            return DataFrame([])
 
         # Always run graph retrieval for downstream context fusion
         if "retrieval_plan" not in raw or not isinstance(raw["retrieval_plan"], dict):
@@ -63,4 +63,4 @@ class GraphRetrieverComponent(Component):
         )
         retriever = _GraphRetriever(neo4j)
         candidates = retriever.retrieve(raw, patient_ref)
-        return [Data(data=c) for c in candidates]
+        return DataFrame(candidates)

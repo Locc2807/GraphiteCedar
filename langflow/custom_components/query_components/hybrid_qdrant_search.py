@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import BoolInput, HandleInput, IntInput, Output, StrInput
-from lfx.schema import Data
+from lfx.schema import Data, DataFrame
 
 
 class HybridQdrantSearch(Component):
@@ -70,7 +70,7 @@ class HybridQdrantSearch(Component):
         Output(display_name="Search Results", name="search_results", method="search"),
     ]
 
-    def search(self) -> list[Data]:
+    def search(self) -> DataFrame:
         from qdrant_client import QdrantClient, models
 
         # Extract query text
@@ -97,10 +97,10 @@ class HybridQdrantSearch(Component):
 
         # Guard: no analysis data (when analysis is connected) or vector search not requested
         if self.analysis is not None and not raw:
-            return []
+            return DataFrame([])
         retrieval_plan = raw.get("retrieval_plan", {}) or {}
         if isinstance(retrieval_plan, dict) and retrieval_plan.get("vector") is False:
-            return []
+            return DataFrame([])
 
         # Build filter from analysis hints
         filter_conditions = []
@@ -160,7 +160,7 @@ class HybridQdrantSearch(Component):
                 limit=k,
             )
             results = [
-                Data(data={
+                {
                     "text": (h.payload or {}).get("text", ""),
                     "chunk_ref_code": (h.payload or {}).get("chunk_ref_code", ""),
                     "patient_ref_code": (h.payload or {}).get("patient_ref_code", ""),
@@ -171,11 +171,11 @@ class HybridQdrantSearch(Component):
                     "date": (h.payload or {}).get("date", ""),
                     "score": float(h.score or 0.0),
                     "source": "vector",
-                })
+                }
                 for h in hits
             ]
-            results.sort(key=lambda d: d.data.get("score", 0.0), reverse=True)
-            return results
+            results.sort(key=lambda d: d.get("score", 0.0), reverse=True)
+            return DataFrame(results)
 
         # Hybrid: encode query sparsely via BGE-M3
         from FlagEmbedding import BGEM3FlagModel
@@ -212,7 +212,7 @@ class HybridQdrantSearch(Component):
         results = []
         for pt in resp.points:
             payload = pt.payload or {}
-            results.append(Data(data={
+            results.append({
                 "text": payload.get("text", ""),
                 "chunk_ref_code": payload.get("chunk_ref_code", ""),
                 "patient_ref_code": payload.get("patient_ref_code", ""),
@@ -223,7 +223,7 @@ class HybridQdrantSearch(Component):
                 "date": payload.get("date", ""),
                 "score": float(pt.score or 0.0),
                 "source": "vector",
-            }))
+            })
 
-        results.sort(key=lambda d: d.data.get("score", 0.0), reverse=True)
-        return results
+        results.sort(key=lambda d: d.get("score", 0.0), reverse=True)
+        return DataFrame(results)

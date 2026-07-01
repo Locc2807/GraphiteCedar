@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import HandleInput, Output, StrInput
-from lfx.schema import Data
+from lfx.schema import Data, DataFrame
 
 from config.config import get_settings
 from retrieval.sql_retriever import SQLRetriever as _SQLRetriever
@@ -36,7 +36,7 @@ class SQLRetrieverComponent(Component):
         Output(display_name="Candidates", name="candidates", method="retrieve"),
     ]
 
-    def retrieve(self) -> list[Data]:
+    def retrieve(self) -> DataFrame:
         raw = {}
         val = self.analysis
         if val is not None:
@@ -48,7 +48,7 @@ class SQLRetrieverComponent(Component):
                 raw = val
 
         if not raw:
-            return []
+            return DataFrame([])
 
         # Force SQL retrieval to True for downstream context fusion
         if "retrieval_plan" not in raw or not isinstance(raw["retrieval_plan"], dict):
@@ -59,4 +59,4 @@ class SQLRetrieverComponent(Component):
         settings = get_settings()
         retriever = _SQLRetriever(settings.postgres_dsn)
         candidates = retriever.retrieve(raw, patient_ref)
-        return [Data(data=c) for c in candidates]
+        return DataFrame(candidates)
