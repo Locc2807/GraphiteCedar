@@ -31,7 +31,7 @@ class HybridQdrantSearch(Component):
             name="analysis",
             display_name="Query Analysis",
             info="QueryAnalysis JSON; provides patient_scope and retrieval_plan.vector filter hints.",
-            input_types=["JSON"],
+            input_types=["Data"],
             required=False,
         ),
         IntInput(
