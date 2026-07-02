@@ -39,7 +39,7 @@ class HyDEGateComponent(Component):
         HandleInput(
             name="analysis",
             display_name="Query Analysis",
-            info="Analysis Data from Clinical Query Analyzer.",
+            info="Analysis Data from Query Analyzer.",
             input_types=["Data"],
             required=True,
         ),

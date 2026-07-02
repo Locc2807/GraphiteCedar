@@ -1,4 +1,4 @@
-"""Execute the clinical_rag_api_test.ipynb notebook cells and verify API calls."""
+"""Execute the healthcare_rag_api_test.ipynb notebook cells and verify API calls."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ import requests
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-NOTEBOOK_PATH = Path(__file__).with_name("clinical_rag_api_test.ipynb")
+NOTEBOOK_PATH = Path(__file__).with_name("healthcare_rag_api_test.ipynb")
 API_BASE_URL = "http://localhost:8000"
 
 

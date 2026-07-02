@@ -249,32 +249,3 @@ class MemoryManager:
             logger.warning("Memory write failed: %s", exc)
             return False
 
-    def save_chat_message(
-        self,
-        session_ref_code: str,
-        patient_ref_code: str | None,
-        role: str,
-        content: str,
-    ) -> str:
-        """Save a chat message to PostgreSQL and return the message ref code."""
-        import hashlib
-
-        message_ref = f"MSG:{hashlib.sha256((session_ref_code + role + content).encode()).hexdigest()[:16]}"
-        try:
-            with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "INSERT INTO chat_sessions (session_ref_code, patient_ref_code) "
-                        "VALUES (%s, %s) ON CONFLICT (session_ref_code) DO NOTHING",
-                        (session_ref_code, patient_ref_code),
-                    )
-                    cur.execute(
-                        "INSERT INTO chat_messages (message_ref_code, session_ref_code, patient_ref_code, role, content) "
-                        "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (message_ref_code) DO NOTHING",
-                        (message_ref, session_ref_code, patient_ref_code, role, content),
-                    )
-                conn.commit()
-            return message_ref
-        except Exception as exc:
-            logger.warning("Failed to save chat message: %s", exc)
-            return message_ref

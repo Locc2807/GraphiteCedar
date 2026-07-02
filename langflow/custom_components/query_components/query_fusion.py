@@ -16,7 +16,7 @@ class QueryFusionComponent(Component):
         HandleInput(
             name="analysis",
             display_name="Query Analysis",
-            info="Data output from ClinicalQueryAnalyzer.",
+            info="Data output from QueryAnalyzerComponent.",
             input_types=["Data"],
             required=True,
         ),

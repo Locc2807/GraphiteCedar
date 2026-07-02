@@ -1,1 +1,1 @@
-# Clinical Graph RAG custom components for Langflow
+# Healthcare Graph RAG custom components for Langflow

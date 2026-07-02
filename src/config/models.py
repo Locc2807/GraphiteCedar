@@ -1,4 +1,4 @@
-"""Data models for the Clinical Graph RAG system."""
+"""Data models for the Healthcare Graph RAG system."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

@@ -20,9 +20,9 @@ from parsing.parser import parse_clinical_json
 logger = logging.getLogger(__name__)
 
 
-class ClinicalChunkBuilder(Component):
-    display_name = "Clinical Chunk Builder"
-    description = "Build clinical chunks from raw file data. Parses + normalizes internally."
+class ChunkBuilder(Component):
+    display_name = "Chunk Builder"
+    description = "Build searchable chunks from raw file data. Parses + normalizes internally."
     icon = "layers"
     group_outputs = True
 

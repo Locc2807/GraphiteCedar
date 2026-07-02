@@ -1,4 +1,4 @@
-# Clinical RAG Query Flow — System Overview
+# Healthcare RAG Query Flow — System Overview
 
 ## End-to-End Chat Query Pipeline
 
@@ -6,7 +6,7 @@
 flowchart TD
     Start([User sends chat message]) --> CI[Chat Input built-in]
 
-    CI -->|Message| QA[ClinicalQueryAnalyzer]
+    CI -->|Message| QA[QueryAnalyzerComponent]
 
     QA -->|need_rewrite branch| RWQ[Rewritten Query]
     QA -->|HyDE check| HG[HyDEGateComponent]
@@ -76,7 +76,7 @@ flowchart TD
 ## Pipeline stages explained
 
 ### Stage 1. Query analysis
-**ClinicalQueryAnalyzer** runs a Vietnamese SLM (small LLM) with structured output (JSON schema) to extract:
+**QueryAnalyzerComponent** runs a Vietnamese SLM (small LLM) with structured output (JSON schema) to extract:
 - `user_intent` — what the user wants
 - `patient_scope` — patient ref code if applicable
 - `need_rewrite` — if query needs normalization
@@ -140,7 +140,7 @@ The built-in `Language Model` component or custom vLLM component receives format
 
 | Component | Input type | Output type | Pass-through type carrier in flow |
 |-----------|-----------|-------------|------------------------------------|
-| ClinicalQueryAnalyzer | Message | Data | JSON |
+| QueryAnalyzerComponent | Message | Data | JSON |
 | HyDEGateComponent | Data | Data | JSON |
 | SQLRetrieverComponent | Data (analysis) | Data | JSON |
 | VectorRetrieverComponent | Data (analysis) | Data | JSON |

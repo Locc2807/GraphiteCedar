@@ -1,4 +1,4 @@
-"""POST /api/v1/clinical-files/upload, POST /api/v1/clinical-files/ingest-directory,
+"""POST /api/v1/files/upload, POST /api/v1/files/ingest-directory,
 GET /api/v1/ingestion-runs/{ingestion_run_ref_code}."""
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ def _get_service(request: Request) -> IngestionService:
     return service
 
 
-@router.post("/api/v1/clinical-files/upload", status_code=202)
-async def upload_clinical_file(
+@router.post("/api/v1/files/upload", status_code=202)
+async def upload_file(
     request: Request, file: UploadFile = File(...)
 ) -> dict[str, Any]:
     service = _get_service(request)
@@ -38,7 +38,7 @@ async def upload_clinical_file(
         raise HTTPException(502, f"Ingestion failed: {str(exc)}") from exc
 
 
-@router.post("/api/v1/clinical-files/ingest-directory")
+@router.post("/api/v1/files/ingest-directory")
 async def ingest_directory(request: Request) -> dict[str, Any]:
     service = _get_service(request)
     settings = request.app.state.settings

@@ -1,4 +1,4 @@
--- PostgreSQL schema for Clinical Graph RAG
+-- PostgreSQL schema for Healthcare Graph RAG
 -- Canonical source of truth for patient data, chunks, memory, and knowledge registry
 --
 -- DESIGN PRINCIPLES:

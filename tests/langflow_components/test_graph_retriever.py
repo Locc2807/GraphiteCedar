@@ -7,7 +7,7 @@ from lfx.schema import Data, DataFrame
 
 
 def _make_analysis_data(**overrides):
-    """Build a Data payload matching ClinicalQueryAnalyzer output shape."""
+    """Build a Data payload matching QueryAnalyzerComponent output shape."""
     payload = {
         "user_intent": "Xét nghiệm gan",
         "patient_scope": "DR180001474",

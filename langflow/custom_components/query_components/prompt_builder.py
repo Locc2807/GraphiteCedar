@@ -19,7 +19,7 @@ class PromptBuilderComponent(Component):
         HandleInput(
             name="analysis",
             display_name="Query Analysis",
-            info="QueryAnalysis from Clinical Query Analyzer.",
+            info="QueryAnalysis from Query Analyzer.",
             input_types=["Data"],
             required=True,
         ),

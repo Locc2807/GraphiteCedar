@@ -1,4 +1,4 @@
-"""Clinical Query Analyzer - SLM that analyzes user query and returns structured output."""
+"""Query Analyzer Component - SLM that analyzes user query and returns structured output."""
 from __future__ import annotations
 
 from langchain_core.language_models import BaseChatModel
@@ -11,11 +11,11 @@ from config.config import get_settings
 from retrieval.query_analyzer import QueryAnalyzer
 
 
-class ClinicalQueryAnalyzer(Component):
-    display_name = "Clinical Query Analyzer"
+class QueryAnalyzerComponent(Component):
+    display_name = "Query Analyzer"
     description = "Analyzes user query via SLM and returns structured retrieval plan."
     icon = "search"
-    name = "ClinicalQueryAnalyzer"
+    name = "QueryAnalyzerComponent"
 
     inputs = [
         HandleInput(

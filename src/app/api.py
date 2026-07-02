@@ -64,7 +64,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
 
-    app = FastAPI(title="Clinical Graph RAG API")
+    app = FastAPI(title="Healthcare Graph RAG API")
     app.state.settings = settings
 
     if langflow_client is None:

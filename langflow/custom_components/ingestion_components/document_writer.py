@@ -1,4 +1,4 @@
-"""Clinical document writer: persist raw JSON + normalized bundle to PostgreSQL.
+"""Document writer: persist raw JSON + normalized bundle to PostgreSQL.
 
 Thin Langflow wrapper around `ingestion.postgres_repo.PostgresRepository`.
 Accepts raw input from a built-in Read File component and handles
@@ -22,8 +22,8 @@ from parsing.parser import parse_clinical_json
 logger = logging.getLogger(__name__)
 
 
-class ClinicalDocumentWriter(Component):
-    display_name = "Clinical Document Writer"
+class DocumentWriter(Component):
+    display_name = "Document Writer"
     description = (
         "Persist raw JSON artifact and normalized bundle to PostgreSQL. "
         "Accepts raw input from Read File."

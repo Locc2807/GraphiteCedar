@@ -24,7 +24,7 @@ class HybridQdrantSearch(Component):
             name="search_query",
             display_name="Search Query",
             info="User query text (Message).",
-            input_types=["Message"],
+            input_types=["Message", "Data"],
             required=True,
         ),
         HandleInput(
@@ -75,7 +75,10 @@ class HybridQdrantSearch(Component):
 
         # Extract query text
         q = self.search_query
-        if hasattr(q, "text"):
+        if hasattr(q, "data") and isinstance(q.data, dict):
+            # Loop emits Data objects wrapping a row dict with keys: query, type, text
+            query_text = str(q.data.get("query") or q.data.get("text") or "")
+        elif hasattr(q, "text"):
             query_text = q.text
         elif isinstance(q, str):
             query_text = q

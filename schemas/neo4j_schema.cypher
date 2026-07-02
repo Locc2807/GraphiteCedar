@@ -1,5 +1,5 @@
 // ============================================================================
-// Neo4j Schema for Clinical Graph RAG
+// Neo4j Schema for Healthcare Graph RAG
 // Patient Graph + Medical Knowledge Graph
 // ============================================================================
 

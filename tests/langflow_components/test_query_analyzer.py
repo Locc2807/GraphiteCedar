@@ -1,4 +1,4 @@
-"""Tests for ClinicalQueryAnalyzer component."""
+"""Tests for QueryAnalyzerComponent component."""
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -9,10 +9,10 @@ from lfx.schema import Data, Message
 
 def test_analyze_returns_structured_data():
     """analyze() returns Data with expected keys."""
-    from query_components.query_analyzer import ClinicalQueryAnalyzer
+    from query_components.query_analyzer import QueryAnalyzerComponent
     from config.models import QueryAnalysis, RetrievalPlan
 
-    comp = ClinicalQueryAnalyzer.__new__(ClinicalQueryAnalyzer)
+    comp = QueryAnalyzerComponent.__new__(QueryAnalyzerComponent)
     comp.query = Message(text="Tóm tắt bệnh gan")
     comp.patient_ref_code = "DR180001474"
 
@@ -52,10 +52,10 @@ def test_analyze_returns_structured_data():
 
 def test_analyze_with_data_input():
     """analyze() handles Data input wrapping text."""
-    from query_components.query_analyzer import ClinicalQueryAnalyzer
+    from query_components.query_analyzer import QueryAnalyzerComponent
     from config.models import QueryAnalysis, RetrievalPlan
 
-    comp = ClinicalQueryAnalyzer.__new__(ClinicalQueryAnalyzer)
+    comp = QueryAnalyzerComponent.__new__(QueryAnalyzerComponent)
     comp.query = Data(data={"text": "Xét nghiệm ALT"})
     comp.patient_ref_code = ""
 
@@ -85,10 +85,10 @@ def test_analyze_with_data_input():
 
 def test_analyze_with_plain_string_query():
     """analyze() handles plain string query (no Message wrapper)."""
-    from query_components.query_analyzer import ClinicalQueryAnalyzer
+    from query_components.query_analyzer import QueryAnalyzerComponent
     from config.models import QueryAnalysis, RetrievalPlan
 
-    comp = ClinicalQueryAnalyzer.__new__(ClinicalQueryAnalyzer)
+    comp = QueryAnalyzerComponent.__new__(QueryAnalyzerComponent)
     comp.query = "Kiểm tra men gan"
     comp.patient_ref_code = "DR180001474"
 

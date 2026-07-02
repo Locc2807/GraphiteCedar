@@ -25,7 +25,7 @@ def chat_query(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
             settings.langflow_chat_flow_id,
             input_value=payload.get("query", ""),
             tweaks={
-                "Clinical Query Analyzer": {"patient_ref_code": patient_ref_code},
+                "Query Analyzer": {"patient_ref_code": patient_ref_code},
                 "SQL Retriever": {"patient_ref_code": patient_ref_code},
                 "Graph Retriever": {"patient_ref_code": patient_ref_code},
                 "Memory Retrieval": {"patient_ref_code": patient_ref_code},

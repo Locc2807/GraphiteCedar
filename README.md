@@ -1,4 +1,4 @@
-# Clinical Graph RAG Project Spec
+# Healthcare Graph RAG Project Spec
 
 This package is a build specification for a production-oriented but intentionally simple clinical Graph RAG system.
 
@@ -56,13 +56,13 @@ This command applies `schemas/postgres_schema.sql`, creates Neo4j constraints, d
 Upload one real clinical JSON file:
 
 ```bash
-curl -F "file=@examinations/DR180001474.json" http://localhost:8000/api/v1/clinical-files/upload
+curl -F "file=@examinations/DR180001474.json" http://localhost:8000/api/v1/files/upload
 ```
 
 Ingest the configured directory:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/clinical-files/ingest-directory
+curl -X POST http://localhost:8000/api/v1/files/ingest-directory
 ```
 
 Or run the CLI inside the API container:

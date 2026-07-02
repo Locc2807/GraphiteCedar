@@ -1,12 +1,15 @@
 # AGENTS.md
 
 Four principles in one file that directly address these issues:
-Principle 	Addresses
-Think Before Coding 	Wrong assumptions, hidden confusion, missing tradeoffs
-Simplicity First 	Overcomplication, bloated abstractions
-Surgical Changes 	Orthogonal edits, touching code you shouldn't
-Goal-Driven Execution 	Leverage through tests-first, verifiable success criteria
+|Principle | Addresses|
+|----------|----------|
+|Think Before Coding | Wrong assumptions, hidden confusion, missing tradeoffs|
+|Simplicity First | Overcomplication, bloated abstractions|
+|Surgical Changes | Orthogonal edits, touching code you shouldn't|
+|Goal-Driven Execution | Leverage through tests-first, verifiable success criteria|
+
 The Four Principles in Detail
+
 1. Think Before Coding
 
 Don't assume. Don't hide confusion. Surface tradeoffs.
@@ -69,8 +72,7 @@ Strong success criteria let the LLM loop independently. Weak criteria ("make it 
 
 ## Library/Bundle Lookup Rules (FIRST TIER — DO BEFORE WRITING CODE)
 1. **Web search first.** Before assuming an external lib/API/component does not exist or works a certain way, fire a web search (official docs, GitHub, Context7). Surface what already exists. Never guess capabilities.
-2. **Bundles inventory lookup.** Before creating a new Langflow component or service module, read `.agents/skills/langflow-component-developer/bundles.md`. It is the canonical inventory of every existing component/class with functionality, inputs/outputs, and design notes. Use existing solutions instead of recreating.
-3. **If you find an existing solution, USE IT.** Custom code is last resort.
+2. **If you find an existing solution, USE IT.** Custom code is last resort.
 
 ## Dependency Resolution Priority
 When integrating external services (vector stores, LLMs, embedders, databases), resolve in this order:
@@ -87,6 +89,47 @@ When integrating external services (vector stores, LLMs, embedders, databases), 
 - The init command must be idempotent and create PostgreSQL tables, Neo4j constraints, and Qdrant collection `clinical_chunks`.
 - No package manifest or Dockerfile exists yet; add real app/test commands with the implementation rather than guessing them here.
 
+
+## Langflow Flow Execution — patient_ref_code Required
+
+All query-time Langflow components (QueryAnalyzerComponent, GraphRetriever, SQLRetriever, MemoryRetrieval, MemoryExtraction) require a `patient_ref_code` to scope retrieval to a specific patient. When writing code that calls `run_flow()` via API, Python SDK, or MCP `run_flow` tool, the agent MUST include `patient_ref_code` in the `tweaks` parameter for ALL components that expose it.
+
+**Pattern — MCP `run_flow`**:
+```python
+run_flow(
+    flow_id="<id>",
+    input_value="What labs does patient have?",
+    tweaks={
+        "Clinical Query Analyzer": {"patient_ref_code": "PAT-001"},
+        "Graph Retriever":       {"patient_ref_code": "PAT-001"},
+        "SQL Retriever":         {"patient_ref_code": "PAT-001"},
+        "Memory Retrieval":      {"patient_ref_code": "PAT-001"},
+        "Memory Extraction":     {"patient_ref_code": "PAT-001"},
+    }
+)
+```
+
+**Pattern — REST API**:
+```json
+{
+  "input_value": "query text",
+  "tweaks": {
+    "Clinical Query Analyzer": {"patient_ref_code": "PAT-001"},
+    "Graph Retriever": {"patient_ref_code": "PAT-001"},
+    "SQL Retriever": {"patient_ref_code": "PAT-001"},
+    "Memory Retrieval": {"patient_ref_code": "PAT-001"}
+  }
+}
+```
+
+If the flow is wired with a single `patient_ref_code` TextInput component connected to all consumers, tweak only that TextInput node instead.
+
+**Components needing patient_ref_code**:
+- QueryAnalyzerComponent → sets `patient_scope` in analysis output (flows downstream to HybridQdrantSearch, GraphRetriever, SQLRetriever via `analysis.patient_scope`)
+- GraphRetrieverComponent → fallback if analysis lacks patient_scope
+- SQLRetrieverComponent → fallback if analysis lacks patient_scope
+- MemoryRetrievalComponent → **skips entirely if patient_ref_code empty** (no analysis connection)
+- MemoryExtractionToolComponent → **skips entirely if patient_ref_code empty**
 
 ## Autonomous Workflow
 - After each coherent task or phase, inspect `git diff`, run the relevant tests/checks for that slice, stage only intentional changes, commit with a conventional message (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`), then continue autonomously.
