@@ -154,28 +154,29 @@ class HybridQdrantSearch(Component):
         dense_vec = list(self.embedding.embed_query(query_text))
 
         if not self.hybrid_search:
-            # Dense-only fallback
-            hits = client.search(
+            # Dense-only fallback (query_points replaces removed search() in qdrant-client 1.15+)
+            resp = client.query_points(
                 collection_name=self.collection_name,
-                query_vector=models.NamedVector(name="text_dense", vector=dense_vec),
+                query=dense_vec,
+                using="text_dense",
                 query_filter=query_filter,
                 with_payload=True,
                 limit=k,
             )
             results = [
                 {
-                    "text": (h.payload or {}).get("text", ""),
-                    "chunk_ref_code": (h.payload or {}).get("chunk_ref_code", ""),
-                    "patient_ref_code": (h.payload or {}).get("patient_ref_code", ""),
-                    "examination_ref_code": (h.payload or {}).get("examination_ref_code", ""),
-                    "chunk_type": (h.payload or {}).get("chunk_type", ""),
-                    "source_ref_type": (h.payload or {}).get("source_ref_type", ""),
-                    "source_ref_code": (h.payload or {}).get("source_ref_code", ""),
-                    "date": (h.payload or {}).get("date", ""),
-                    "score": float(h.score or 0.0),
+                    "text": (point.payload or {}).get("text", ""),
+                    "chunk_ref_code": (point.payload or {}).get("chunk_ref_code", ""),
+                    "patient_ref_code": (point.payload or {}).get("patient_ref_code", ""),
+                    "examination_ref_code": (point.payload or {}).get("examination_ref_code", ""),
+                    "chunk_type": (point.payload or {}).get("chunk_type", ""),
+                    "source_ref_type": (point.payload or {}).get("source_ref_type", ""),
+                    "source_ref_code": (point.payload or {}).get("source_ref_code", ""),
+                    "date": (point.payload or {}).get("date", ""),
+                    "score": float(point.score or 0.0),
                     "source": "vector",
                 }
-                for h in hits
+                for point in resp.points
             ]
             results.sort(key=lambda d: d.get("score", 0.0), reverse=True)
             return DataFrame(results)
@@ -229,8 +230,8 @@ class HybridQdrantSearch(Component):
         )
 
         results = []
-        for pt in resp.points:
-            payload = pt.payload or {}
+        for point in resp.points:
+            payload = point.payload or {}
             results.append({
                 "text": payload.get("text", ""),
                 "chunk_ref_code": payload.get("chunk_ref_code", ""),
@@ -240,7 +241,7 @@ class HybridQdrantSearch(Component):
                 "source_ref_type": payload.get("source_ref_type", ""),
                 "source_ref_code": payload.get("source_ref_code", ""),
                 "date": payload.get("date", ""),
-                "score": float(pt.score or 0.0),
+                "score": float(point.score or 0.0),
                 "source": "vector",
             })
 

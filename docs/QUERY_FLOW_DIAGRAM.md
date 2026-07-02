@@ -6,158 +6,178 @@
 flowchart TD
     Start([User sends chat message]) --> CI[Chat Input built-in]
 
-    CI -->|Message| QA[QueryAnalyzerComponent]
+    CI -->|Message| PT[Prompt Template built-in]
 
-    QA -->|need_rewrite branch| RWQ[Rewritten Query]
-    QA -->|HyDE check| HG[HyDEGateComponent]
-    HG -->|conditional HyDE generation via LLM| HGout[Enriched Analysis Data]
+    PT -->|prompt| QA[ClinicalQueryAnalyzer]
 
-    QA -->|intent_classification<br/>retrieval_plan sql/vector/graph| Plan{Plan router}
+    VLLM[vLLMModel] -->|model_output llm| QA
 
-    HGout --> Plan
-
-    Plan -->|sql=true| SQL[SQLRetrieverComponent]
-    Plan -->|vector=true| VEC[VectorRetrieverComponent]
-    Plan -->|graph=true| GR[GraphRetrieverComponent]
-
-    SQL -->|SQL candidates| RR[ClinicalRerankerComponent]
-    VEC -->|Vector candidates| RR
-
-    GR -->|Graph evidence nodes/rels| CF[ContextFusionComponent]
-
-    RR -->|Ranked candidates top-k=5| CF
-
-    MM[MemoryManagerComponent<br/>parallel async] -->|active_memories| CF
-    PG[(Postgres: chat history<br/>patient memory)] -.-> MM
-
-    CF -->|Fused Context Data| PB[PromptBuilderComponent]
-
-    QA -->|Analysis Data| PB
-    HGout -->|Optional hyde document| PB
-    RR -->|Optional reranked| PB
-
-    subgraph Override [Optional template override slots HandleInput input_types=Message]
-        TG[template_general]
-        TL[template_lab_review]
-        TM[template_medication]
-        TD[template_diagnosis]
-        TT[template_timeline]
+    subgraph LLM[LLM Sources]
+        VLLM
     end
 
-    Override -.->|wired Message / Str| PB
+    QA -->|analysis Data| QF[QueryFusionComponent]
+    PT -->|original_query Message| QF
 
-    PB -->|template_text Message| PT[Prompt Template built-in]
-    PB -->|user_context Message| PT
+    QF -->|search_queries DataFrame| Loop[LoopComponent]
 
-    PT -->|Formatted prompt Message| LLM[Language Model component built-in or vLLM]
+    subgraph VSearch[Multi-Query Vector Search]
+        Loop -->|item Data| HQS[HybridQdrantSearch]
+        NE[NVIDIAEmbeddingsComponent] -->|embeddings Embeddings| HQS
+        HQS -->|search_results DataFrame| TCV2[TypeConverterComponent]
+        TCV2 -->|data_output| Loop
+    end
 
-    LLM -->|Raw answer| SV[SafetyValidatorComponent]
-    SV -->|Validated/revised answer| CO[Chat Output built-in]
-    SV -.->|if unsafe rewrite| SV
+    QA -->|analysis| SQL[SQLRetrieverComponent]
+    QA -->|analysis| GR[GraphRetrieverComponent]
+    MR[MemoryRetrievalComponent] -->|memory_entries DataFrame| CF
 
+    Loop -->|done| TCV1[TypeConverterComponent]
+    TCV1 -->|data_output ranked_candidates| CF[ContextFusionComponent]
+
+    SQL -->|candidates| CF
+    GR -->|evidence| CF
+
+    CF -->|fused_context Data| PB[PromptBuilderComponent]
+    QA -->|analysis Data| PB
+
+    PT -->|prompt system_prompt| Agent[Agent LLM]
+    PB -->|user_context Message| Agent
+
+    Agent -->|response Message| SV[SafetyValidatorToolComponent]
+    PT -->|query Message| SV
+    CF -->|context Data| SV
+    VLLM -->|model_output llm| SV
+
+    SV -->|validated_answer Message| CO[Chat Output built-in]
     CO --> Reply([Final answer to user])
-
-    LLM -->|answer| MM2[MemoryManagerComponent extract_and_store]
-    MM2 -.->|new facts persisted| PG
-
-    MM2 --> Done([Pipeline complete])
 
     classDef customCmp fill:#f9f,stroke:#333,stroke-width:2px;
     classDef builtIn fill:#bbf,stroke:#333,stroke-width:1px;
     classDef data fill:#ffd,stroke:#333,stroke-width:1px;
     classDef store fill:#bfb,stroke:#333,stroke-width:2px;
 
-    class QA,HG,SQL,VEC,GR,RR,CF,PB,SV,MM,MM2 customCmp;
-    class CI,CO,PT,LLM builtIn;
-    class RWQ,HGout,Override,TG,TL,TM,TD,TT data;
-    class PG store;
+    class QA,QF,HQS,SQL,GR,CF,PB,SV,MR customCmp;
+    class CI,CO,PT,Agent,VLLM,Loop,TCV1,TCV2 builtIn;
+    class NE customCmp;
+    class LLM data;
 ```
 
 ## Pipeline stages explained
 
 ### Stage 1. Query analysis
-**QueryAnalyzerComponent** runs a Vietnamese SLM (small LLM) with structured output (JSON schema) to extract:
-- `user_intent` — what the user wants
-- `patient_scope` — patient ref code if applicable
-- `need_rewrite` — if query needs normalization
-- `need_hyde` — sparse/ambiguous query that needs HyDE
-- `retrieval_plan` — which retrievers to use (sql / vector / graph)
-- `intent_classification` — one of `general`, `lab_review`, `medication`, `diagnosis`, `timeline`
-- `confidence` — model self-confidence score
+**ClinicalQueryAnalyzer** (custom component wrapping `QueryAnalyzer` SLM) with structured JSON output:
+- Receives user query via `Prompt Template` built-in
+- Receives LanguageModel handle from `vLLMModel`
+- Extracts:
+  - `user_intent` — what the user wants
+  - `patient_scope` — patient ref code if applicable
+  - `need_rewrite` — if query needs normalization
+  - `need_hyde` — sparse/ambiguous query that needs HyDE
+  - `retrieval_plan` — which retrievers to use (sql / vector / graph)
+  - `intent_classification` — one of `general`, `lab_review`, `medication`, `diagnosis`, `timeline`
+  - `confidence` — model self-confidence score
 
-Output: `Data` (JSON wrapped).
+Output: `Data` (JSON wrapped) via `analysis` port.
 
-### Stage 2. HyDE gate (optional)
-**HyDEGateComponent** checks `need_hyde` flag. If true AND `hyde_document` empty:
-- Calls LLM to generate 3-5 sentence hypothetical clinical doc
-- Writes it back into the analysis Data
-- Otherwise pass-through unchanged
+### Stage 2. Query Fusion (multi-query generation)
+**QueryFusionComponent** builds a `DataFrame` of search query variants:
+- Always includes the original query as first row
+- If `analysis.need_rewrite`: appends `rewritten_query` row
+- If `analysis.need_hyde`: appends `hyde_document` row
 
-### Stage 3. Parallel retrieval
-**Plan router** branches on retrieval_plan flags. Each enabled retriever runs independently with `try/except` graceful degradation:
+Output: `DataFrame` with rows `{query, type, text}` → fed into `LoopComponent`.
+
+### Stage 3. Multi-Query Vector Search Loop
+A Langflow **LoopComponent** iterates over each row from Query Fusion:
+- Each `item` (Data) is sent to **HybridQdrantSearch.search_query**
+- **NVIDIAEmbeddingsComponent** provides the Embeddings handle (BAAI/bge-m3, 1024-dim)
+- HybridQdrantSearch performs dense-only or hybrid (dense+sparse via RRF) search against Qdrant `clinical_chunks` collection
+- Results (`DataFrame`) convert through **TypeConverterComponent** and accumulate back into LoopComponent
+- When all queries processed, LoopComponent emits `done` through another **TypeConverterComponent** → `ranked_candidates` input of ContextFusionComponent
+
+### Stage 4. Parallel retrieval (SQL + Graph + Memory)
+Runs independently, each with `try/except` graceful degradation:
+
 - **SQLRetrieverComponent** — Postgres SQL queries for structured facts (lab values, demographics)
-- **VectorRetrieverComponent** — Qdrant semantic similarity (clinical chunks, embeddings)
 - **GraphRetrieverComponent** — Neo4j `VectorCypherRetriever` or `HybridCypherRetriever` for entity/relationship evidence
+- **MemoryRetrievalComponent** — Reads patient memory entries from Postgres `patient_memory` table via `patient_ref_code`
 
-### Stage 4. Reranking
-**ClinicalRerankerComponent** takes user query + combined SQL + Vector candidates, calls NVIDIA cross-encoder `/reranking` endpoint, returns top-k=5 candidates with reranker_score metadata. Graceful fallback: if reranker API fails, keep original order.
+### Stage 5. Context fusion
+**ContextFusionComponent** merges all retrieval sources:
+- `ranked_candidates` (from vector search loop via TypeConverterComponent)
+- `sql_candidates` (SQL structured facts)
+- `graph_evidence` (Neo4j node/rel facts)
+- `memory_entries` (patient history from Postgres)
 
-### Stage 5. Memory + Context fusion
-- **MemoryManagerComponent** reads active patient memories from Postgres `patient_memory` table (parallel async)
-- **ContextFusionComponent** merges:
-  - ranked candidates (clinical evidence)
-  - graph evidence (Neo4j node/rel facts)
-  - memory entries (patient history facts)
-  into single `fused_context` Data with sections: `clinical_context`, `structured_data`, `memory_context`, `all_candidates`.
+Calls `fuse_context()` to deduplicate and organize into sections: `clinical_context`, `structured_data`, `memory_context`, `all_candidates`.
 
-### Stage 6. Prompt building (SELECTOR pattern)
-**PromptBuilderComponent** receives:
-- `analysis` Data (intent_classification drives template choice)
-- `fused_context` Data (evidence feeds user message)
+Output: `Data` via `fused_context` port.
 
-Per intent, checks 5 optional HandleInput slots:
-- `template_general`, `template_lab_review`, `template_medication`, `template_diagnosis`, `template_timeline`
+### Stage 6. Prompt building
+**PromptBuilderComponent** (old monolithic, display_name "Prompt Selector"):
+- Receives `fused_context` + `analysis` Data
+- Builds the user context message (Vietnamese) with intent, patient scope, clinical evidence, structured data, and memory context
+- Output: `user_context` Message → Agent's `system_prompt` input
 
-If a slot is wired (from upstream PromptTemplate component or installed input), use it (Message or string). Else fall back to hardcoded Vietnamese prompt via `select_intent_template()`.
+> **Note:** The codebase now contains `PromptSelector` + `UserContextBuilder` components (`langflow/custom_components/prompt/`) designed to replace this monolithic component with a dynamic intent-port pattern. Swap in the Langflow UI once the container restarts.
 
-Both outputs (template_text + user_context) wire into a built-in **Prompt Template** component for variable interpolation:
-- `template_text` → `template` field
-- `user_context` → `user_prompt` field (or appended)
+A separate built-in **Prompt Template** node provides the shared system prefix to:
+- ClinicalQueryAnalyzer (`query` input)
+- Agent (`input_value` / system prompt)
+- SafetyValidatorToolComponent (`query` input)
+- QueryFusionComponent (`original_query` input)
 
 ### Stage 7. LLM generation
-The built-in `Language Model` component or custom vLLM component receives formatted prompt and returns Medical answer.
+**Agent** (built-in Agent component) receives:
+- System prefix from `Prompt Template` → `input_value`
+- User context from `PromptBuilderComponent` → `system_prompt`
+
+Generates the medical answer.
 
 ### Stage 8. Safety validation
-**SafetyValidatorComponent** runs PHI detection / hallucination check / PII filter. If unsafe returns revised answer.
+**SafetyValidatorToolComponent** (tool_mode=true) performs post-generation safety check:
+- Uses the same **vLLMModel** for safety validation (PHI detection, hallucination check, missing disclaimer)
+- Inputs: `query` (original query), `answer` (Agent response), `context` (fused context), `llm` (vLLM handle)
+- If unsafe: returns revised answer with disclaimer/issues addressed
+- If LLM call fails: fail-open, returns original answer unchanged
 
-### Stage 9. Memory storage
-**MemoryManagerComponent.extract_and_store** uses LLM against query+answer to extract stable patient facts → store in `patient_memory` table.
+Output: `validated_answer` Message.
 
-### Stage 10. Output
-**Chat Output** (built-in) displays answer to user. All evidence metadata exposed via pipeline response (analysis, candidates, memories, safety).
+### Stage 9. Output
+**Chat Output** (built-in) displays answer to user.
 
 ## Data contract summary
 
 | Component | Input type | Output type | Pass-through type carrier in flow |
 |-----------|-----------|-------------|------------------------------------|
-| QueryAnalyzerComponent | Message | Data | JSON |
-| HyDEGateComponent | Data | Data | JSON |
-| SQLRetrieverComponent | Data (analysis) | Data | JSON |
-| VectorRetrieverComponent | Data (analysis) | Data | JSON |
-| GraphRetrieverComponent | Data (analysis) | Data | JSON |
-| ClinicalRerankerComponent | Message + Data | Data | JSON |
-| MemoryManagerComponent | StrInput | Data | JSON |
-| ContextFusionComponent | Data (×3) | Data | JSON |
-| PromptBuilderComponent | Data (×2) | Message (×2) | template_text + user_context |
-| PromptTemplate built-in | Message (×2) | Message | formatted prompt |
-| LanguageModel | Message | Message | answer |
-| SafetyValidatorComponent | Message + Message + Data | Message | validated answer |
-| ChatOutput built-in | Message | UI | final reply |
+| ClinicalQueryAnalyzer | Message + LanguageModel | Data | JSON via `analysis` port |
+| QueryFusionComponent | Data + Message | DataFrame | Rows `{query, type, text}` |
+| HybridQdrantSearch | Embeddings + Message/Data | DataFrame | Qdrant search results |
+| NVIDIAEmbeddingsComponent | (config fields) | Embeddings | Embeddings handle |
+| LoopComponent | DataFrame | Data | Iterates over query variants |
+| TypeConverterComponent (×2) | Data | Data | Type bridging for loop |
+| SQLRetrieverComponent | Data | Data | JSON via `candidates` |
+| GraphRetrieverComponent | Data | Data | JSON via `evidence` |
+| MemoryRetrievalComponent | StrInput | DataFrame | Memory entry rows |
+| ContextFusionComponent | Data/DataFrame (×4) | Data | JSON via `fused_context` |
+| PromptBuilderComponent | Data (×2) | Message | `user_context` |
+| Agent built-in | Message (×2) | Message | LLM response |
+| SafetyValidatorToolComponent | Message (×2) + Data + LanguageModel | Message | Validated answer |
+| ChatOutput built-in | Message | UI | Final reply |
 
 ## Why this orchestration
 
-1. **Selector pattern** for prompts — keeps business logic in `clinical_rag.retrieval.prompt_builder` as pure Python helpers (testable without Langflow), exposes only I/O in component.
-2. **Async pipeline** — components run sequentially but exception-tolerant; each `try/except` allows partial failures.
-3. **Observability** — every component logs WARNING when receiving data; pipeline returns full metadata payload (analysis + evidence + memory + safety) for audit.
-4. **Backward compat** — unwired template slots = hardcoded fallback. Existing flows keep working.
-5. **Type-safe wiring** — all Data outputs validate to JSON spec; Message outputs handle empty input gracefully.
+1. **Multi-query vector search** — `QueryFusionComponent` generates search variants (original, rewritten, HyDE) and `LoopComponent` executes them sequentially, accumulating results. This improves recall compared to single-query search.
+
+2. **Selector pattern for prompts** — `PromptBuilderComponent` feeds into Agent's `system_prompt`. Future state will use `PromptSelector` with dynamic intent ports for zero-code intent addition.
+
+3. **No hardcoded prompts** — all system prompts live in Langflow `PromptTemplate` nodes, editable without redeployment.
+
+4. **Async pipeline** — components run sequentially but exception-tolerant; each `try/except` allows partial failures.
+
+5. **Shared LLM source** — single `vLLMModel` serves both ClinicalQueryAnalyzer (structured output for analysis) and SafetyValidatorToolComponent (post-generation check).
+
+6. **NVIDIAEmbeddings dependency** — HybridQdrantSearch requires an Embeddings handle; currently `NVIDIAEmbeddingsComponent` (BAAI/bge-m3 via NVIDIA API). A local `BGE3EmbeddingsComponent` wrapping `BGEM3FlagModel` is available as a fallback.
+
+7. **Observability** — every component logs WARNING when receiving data; pipeline returns full metadata payload (analysis + evidence + memory + safety) for audit.
