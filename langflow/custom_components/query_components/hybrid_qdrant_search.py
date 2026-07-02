@@ -180,10 +180,26 @@ class HybridQdrantSearch(Component):
             results.sort(key=lambda d: d.get("score", 0.0), reverse=True)
             return DataFrame(results)
 
-        # Hybrid: encode query sparsely via BGE-M3
+        # Hybrid: encode query sparsely via BGE-M3 (singleton + warm-up)
         from FlagEmbedding import BGEM3FlagModel
+        import os
 
-        sparse_model = BGEM3FlagModel("BAAI/bge-m3", use_fp16=False)
+        # Ensure HF cache is predictable (default ~/.cache/huggingface)
+        os.environ["HF_HUB_CACHE"] = os.path.expanduser("~/.cache/huggingface")
+
+        # Singleton pattern: reuse model instance across queries
+        if not hasattr(HybridQdrantSearch, "_sparse_model"):
+            print("[HybridQdrantSearch] Loading BGE-M3 sparse model (first run only)...")
+            HybridQdrantSearch._sparse_model = BGEM3FlagModel(
+                "BAAI/bge-m3", 
+                use_fp16=False,  # CPU-friendly; set True if GPU available
+                cache_dir=os.environ["HF_HUB_CACHE"]
+            )
+            # Warm-up with dummy encode
+            HybridQdrantSearch._sparse_model.encode(["warmup"], return_sparse=True)
+            print("[HybridQdrantSearch] BGE-M3 loaded and warmed up.")
+        
+        sparse_model = HybridQdrantSearch._sparse_model
         sparse_out = sparse_model.encode([query_text], return_sparse=True)
         lexical = sparse_out.get("lexical_weights", [{}])[0] or {}
         # lexical_weights: dict[token -> weight] -> sorted (idx, val) pairs
