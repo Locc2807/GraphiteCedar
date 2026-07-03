@@ -68,8 +68,6 @@ class QueryAnalyzerComponent(Component):
         analyzer = QueryAnalyzer(llm)
         analysis = analyzer.analyze(query_text, patient_ref)
         return Data(data={
-            "message": analysis.message,
-            "user_intent": analysis.user_intent,
             "patient_scope": analysis.patient_scope,
             "need_rewrite": analysis.need_rewrite,
             "rewritten_query": analysis.rewritten_query,
@@ -77,13 +75,13 @@ class QueryAnalyzerComponent(Component):
             "hyde_document": analysis.hyde_document,
             "retrieval_plan": {
                 "sql": analysis.retrieval_plan.sql,
-                "vector": analysis.retrieval_plan.vector,
                 "graph": analysis.retrieval_plan.graph,
             },
             "intent_classification": analysis.intent_classification,
             "confidence": analysis.confidence,
             "sql_query": getattr(analysis, "sql_query", ""),
             "vector_query": getattr(analysis, "vector_query", ""),
-            "graph_params": getattr(analysis, "graph_params", {}),
+            "graph_query": analysis.graph_query,
+            "vector_filter": analysis.vector_filter
         })
 

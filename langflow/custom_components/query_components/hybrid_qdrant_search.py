@@ -32,9 +32,15 @@ class HybridQdrantSearch(Component):
         HandleInput(
             name="analysis",
             display_name="Query Analysis",
-            info="QueryAnalysis JSON; provides patient_scope and retrieval_plan.vector filter hints.",
+            info="QueryAnalysis JSON; provides vector_filter hints (chunk_type, date) for Qdrant filtering.",
             input_types=["Data"],
             required=False,
+        ),
+        StrInput(
+            name="patient_ref_code",
+            display_name="Patient Ref Code",
+            info="Patient reference code for Qdrant payload filtering.",
+            value="",
         ),
         IntInput(
             name="number_of_results",
@@ -128,52 +134,37 @@ class HybridQdrantSearch(Component):
             elif isinstance(val, dict):
                 raw = val
 
-        # Guard: no analysis data (when analysis is connected) or vector search not requested
+        # Guard: analysis connected but no data received
         if self.analysis is not None and not raw:
             return DataFrame([])
-        retrieval_plan = raw.get("retrieval_plan", {}) or {}
-        if isinstance(retrieval_plan, dict) and retrieval_plan.get("vector") is False:
-            return DataFrame([])
 
-        # Build filter from analysis hints
+        # Build filter from component patient_ref_code and analysis vector_filter hints
         filter_conditions = []
-        patient_scope = raw.get("patient_scope")
-        if patient_scope:
+        if self.patient_ref_code:
             filter_conditions.append(
                 models.FieldCondition(
                     key="patient_ref_code",
-                    match=models.MatchValue(value=str(patient_scope)),
+                    match=models.MatchValue(value=str(self.patient_ref_code)),
                 )
             )
 
-        vector_plan = (
-            retrieval_plan.get("vector", {}) if isinstance(retrieval_plan, dict) else {}
-        )
-        if isinstance(vector_plan, dict):
-            exam_ref = vector_plan.get("examination_ref_code")
-            if exam_ref:
-                filter_conditions.append(
-                    models.FieldCondition(
-                        key="examination_ref_code",
-                        match=models.MatchValue(value=str(exam_ref)),
-                    )
+        vector_filter = raw.get("vector_filter", {}) or {}
+        chunk_type = vector_filter.get("chunk_type")
+        if chunk_type:
+            filter_conditions.append(
+                models.FieldCondition(
+                    key="chunk_type",
+                    match=models.MatchValue(value=str(chunk_type)),
                 )
-            chunk_type = vector_plan.get("chunk_type")
-            if chunk_type:
-                filter_conditions.append(
-                    models.FieldCondition(
-                        key="chunk_type",
-                        match=models.MatchValue(value=str(chunk_type)),
-                    )
+            )
+        date_val = vector_filter.get("date")
+        if date_val:
+            filter_conditions.append(
+                models.FieldCondition(
+                    key="date",
+                    match=models.MatchValue(value=str(date_val)),
                 )
-            date_exam = vector_plan.get("date_of_examination")
-            if date_exam:
-                filter_conditions.append(
-                    models.FieldCondition(
-                        key="date",
-                        match=models.MatchValue(value=str(date_exam)),
-                    )
-                )
+            )
 
         query_filter = (
             models.Filter(must=filter_conditions) if filter_conditions else None

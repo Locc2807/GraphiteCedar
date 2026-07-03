@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import re
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -14,18 +13,24 @@ logger = logging.getLogger(__name__)
 _SYSTEM_PROMPT = """Bạn là trợ lý phân tích truy vấn lâm sàng cho hệ thống Graph RAG y tế tiếng Việt.
 Phân tích truy vấn người dùng và trả về kế hoạch truy xuất có cấu trúc.
 
-=== Quy tắc ===
-- intent_classification phải là: general | lab_review | medication | diagnosis | timeline.
+=== Phân loại ý định (intent_classification) ===
+- lab_explanation: Giải thích kết quả xét nghiệm, chỉ số lab, xu hướng xét nghiệm của bệnh nhân.
+- medication_guidance: Hướng dẫn dùng thuốc, tương tác thuốc, đơn thuốc của bệnh nhân, chống chỉ định.
+- disease_education: Giáo dục bệnh lý, chẩn đoán, bệnh nền, nguyên nhân, triệu chứng, hướng điều trị.
+- clinical_timeline: Dòng thời gian lâm sàng, lịch sử khám bệnh, diễn tiến theo thời gian.
+- imaging_interpretation: Giải thích kết quả hình ảnh y khoa, MRI, X-quang, siêu âm, CT.
+- general_advice: Lời khuyên y tế chung, phòng ngừa, lối sống, dinh dưỡng, sức khỏe tổng quát.
+- general: Câu hỏi ngoài phạm vi lâm sàng hoặc mơ hồ, không phân loại được.
+
+=== Quy tắc chung ===
 - retrieval_plan.sql=true nếu truy vấn cần dạng bảng/xét nghiệm/thuốc/khám.
-- retrieval_plan.vector=true nếu cần so khớp ngữ nghĩa văn bản lâm sàng.
-- retrieval_plan.graph=true nếu cần dòng thời gian, tiền sử thuốc, chẩn đoán, xu hướng xét nghiệm.
+- retrieval_plan.graph=true nếu cần dòng thời gian, tiền sử thuốc, chẩn đoán, quan hệ kiến thức y khoa.
 - need_rewrite=true khi truy vấn mơ hồ/thiếu thông tin → viết lại rõ ràng hơn. Nếu truy vấn đã rõ → need_rewrite=false.
-- message = rewritten_query (nếu need_rewrite=true) hoặc nguyên bản truy vấn gốc. ĐÂY LÀ TEXT QUERY DOWNSTREAM SẼ DÙNG (SQL/vector/graph retriever).
 - need_hyde=true khi cần suy luận lâm sàng phức tạp → tạo hyde_document (đoạn văn giả lập bệnh án). Truy vấn đơn giản → need_hyde=false.
+- rewritten_query: truy vấn được viết lại rõ ràng hơn (nếu need_rewrite=true), ngược lại giữ nguyên truy vấn gốc.
+- vector_query: text tốt nhất cho tìm kiếm embedding.
 - sql_query PHẢI là SELECT, CHỈ đọc. Không INSERT/UPDATE/DELETE/DROP.
 - Lọc bệnh nhân: examinations.patient_ref_code là cột neo. Các bảng con (lab_panels, lab_items, prescriptions, drug_items, image_reports) KHÔNG có patient_ref_code — JOIN qua examinations để lọc.
-- vector_query: text tốt nhất cho tìm kiếm embedding (dùng message hoặc hyde_document).
-- graph_params: tham số cho Cypher patterns, ví dụ {"limit": 10}.
 - Dùng ngôn ngữ phù hợp với truy vấn người dùng (tiếng Việt hoặc tiếng Anh).
 
 === Schema PostgreSQL (CHỈ dùng các tên bảng này) ===
@@ -89,12 +94,36 @@ Knowledge:
 (Drug)-[:CONTRAINDICATED_FOR]->(Disease)
 (Disease)-[:CAUSES]->(Symptom)
 (Disease)-[:HAS_LAB_MARKER]->(LabMarker)
+(Drug)-[:INTERACTS_WITH]->(Drug)
+(Guideline)-[:RECOMMENDS]->(Drug)
+(Guideline)-[:RECOMMENDS]->(Disease)
+(Drug)-[:IS_A]->(Drug)
+(Disease)-[:IS_A]->(Disease)
+(Symptom)-[:IS_A]->(Symptom)
+(Medication)-[:IS_DRUG]->(Drug)
+(LabResult)-[:IS_MARKER]->(LabMarker)
 
-=== Mẫu Cypher ===
-- Dòng thời gian: MATCH (p:Patient {patient_ref_code: $ref})-[:HAS_EXAMINATION]->(e:Examination) RETURN e ORDER BY e.date_of_examination DESC SKIP 0 LIMIT $limit
-- Thuốc: MATCH (p:Patient {patient_ref_code: $ref})-[:HAS_EXAMINATION]->(e)-[:HAS_PRESCRIPTION]->(pr)-[:HAS_MEDICATION]->(m:Medication) RETURN m.canonical_drug_name, m.uses, e.date_of_examination ORDER BY e.date_of_examination DESC LIMIT $limit
-- Xu hướng xét nghiệm: MATCH (p:Patient {patient_ref_code: $ref})-[:HAS_EXAMINATION]->(e)-[:HAS_LAB_PANEL]->(lp)-[:HAS_RESULT]->(lr:LabResult {canonical_name: $marker}) RETURN lr.result, lr.unit, e.date_of_examination ORDER BY e.date_of_examination DESC LIMIT $limit
-- Chẩn đoán: MATCH (p:Patient {patient_ref_code: $ref})-[:HAS_EXAMINATION]->(e)-[:HAS_DIAGNOSIS]->(d:Disease) RETURN d.name, e.date_of_examination ORDER BY e.date_of_examination DESC LIMIT $limit"""
+=== Quy tắc sinh Cypher (graph_query) ===
+- graph_query là CÂU LỆNH CYPHER TỰ DO (free-form), do SLM sinh ra dựa trên ý định truy vấn.
+- Dùng chính xác labels và relationships đã liệt kê ở trên. KHÔNG dùng label/relationship không tồn tại.
+- Lọc bệnh nhân BẮT BUỘC qua pattern: (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination).
+- Truyền tham số bằng cú pháp Cypher: $patient_ref_code (mã bệnh nhân)
+- KHÔNG hardcode giá trị bệnh nhân — luôn dùng tham số $patient_ref_code.
+- Nếu truy vấn không cần đồ thị (retrieval_plan.graph=false), để graph_query="".
+
+Mẫu Cypher:
+- Dòng thời gian: MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination) RETURN e ORDER BY e.date_of_examination DESC
+- Thuốc: MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e)-[:HAS_PRESCRIPTION]->(pr)-[:HAS_MEDICATION]->(m:Medication) RETURN m.canonical_drug_name, m.uses, e.date_of_examination ORDER BY e.date_of_examination DESC
+- Xu hướng xét nghiệm: MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e)-[:HAS_LAB_PANEL]->(lp)-[:HAS_RESULT]->(lr:LabResult {canonical_name: $marker}) RETURN lr.result, lr.unit, e.date_of_examination ORDER BY e.date_of_examination DESC
+- Tương tác thuốc: MATCH (d:Drug)-[:INTERACTS_WITH]->(d2:Drug) WHERE d.name=$drug_name RETURN d2.name, d2.canonical_drug_name
+
+=== Quy tắc vector_filter ===
+- vector_filter là dict JSON lọc payload trong Qdrant collection clinical_chunks.
+- Các khóa phổ biến: {"chunk_type": "<loại>", "date": "<ISO>"}
+- chunk_type nhận một trong các giá trị: lab_item, drug_item, image_report, exam_note, exam_diagnosis, exam_medical_history, exam_pathological, exam_summary, exam_note_other, drug_uses, general.
+- date là chuỗi ISO YYYY-MM-DD (ví dụ: "2024-01-15").
+- Nếu không cần lọc vector, để vector_filter={}.
+"""
 
 
 class QueryAnalyzer:
@@ -105,10 +134,6 @@ class QueryAnalyzer:
 
     def analyze(self, query: str, patient_ref_code: str | None = None) -> QueryAnalysis:
         """Send query to SLM, get structured QueryAnalysis output."""
-        fast = self._fast_path(query, patient_ref_code)
-        if fast is not None:
-            return fast
-
         user_prompt = (
             f"Patient ref code (may be null): {patient_ref_code}\n"
             f"User query: {query}"
@@ -116,106 +141,21 @@ class QueryAnalyzer:
         try:
             structured_llm = self.llm.with_structured_output(QueryAnalysis)
             raw = structured_llm.invoke([SystemMessage(_SYSTEM_PROMPT), HumanMessage(user_prompt)])
-            # Some vLLM endpoints return dict instead of typed QueryAnalysis
-            analysis = raw if isinstance(raw, QueryAnalysis) else QueryAnalysis(**raw)
+            # model_validate accepts both dict and BaseModel (vLLM endpoints vary)
+            analysis = QueryAnalysis.model_validate(raw)
             # Ensure patient_scope is set if provided dynamically
             if not analysis.patient_scope and patient_ref_code:
                 analysis.patient_scope = patient_ref_code
-            # Enforce: message = rewritten_query if need_rewrite else original input
-            analysis.message = analysis.rewritten_query if analysis.need_rewrite else query
             return analysis
         except Exception as exc:
             logger.warning("Query analysis structured LLM call failed, using fallback: %s", exc)
             return self._fallback(query, patient_ref_code)
 
-    def _fast_path(self, query: str, patient_ref_code: str | None) -> QueryAnalysis | None:
-        """Deterministic fast-path that skips the LLM for trivially simple queries."""
-        stripped = query.strip()
-        if not stripped:
-            return None
-
-        # ── 1. Pure patient ref code ──────────────────────────────────────
-        if re.match(r"^(DR|BN)\d+$", stripped):
-            logger.info("Query analysis fast-path hit: pure patient ref code '%s'", stripped)
-            ref = patient_ref_code or stripped
-            return QueryAnalysis(
-                user_intent=stripped,
-                patient_scope=ref,
-                need_rewrite=False,
-                rewritten_query=stripped,
-                message=stripped,
-                need_hyde=False,
-                hyde_document="",
-                retrieval_plan=RetrievalPlan(sql=False, vector=True, graph=True),
-                intent_classification="general",
-                confidence=0.6,
-                sql_query="",
-                vector_query=stripped,
-                graph_params={"patient_ref_code": ref},
-            )
-
-        # ── 2. Short query (≤2 words, no clinical intent, no Vietnamese) ───
-        words = stripped.split()
-        if len(words) <= 2:
-            if not stripped.isascii():
-                return None
-            lowered = stripped.lower()
-            has_keyword = any(
-                t in lowered
-                for t in (
-                    "lab", "xét nghiệm", "labo",
-                    "medication", "drug", "thuốc", "đơn thuốc",
-                    "diagnos", "chẩn đoán", "bệnh",
-                    "timeline", "dòng thời gian", "lịch sử", "history",
-                )
-            )
-            if has_keyword:
-                return None
-
-            logger.info("Query analysis fast-path hit: short query '%s'", stripped)
-            return QueryAnalysis(
-                user_intent=stripped,
-                patient_scope=patient_ref_code,
-                need_rewrite=False,
-                rewritten_query=stripped,
-                message=stripped,
-                need_hyde=False,
-                hyde_document="",
-                retrieval_plan=RetrievalPlan(sql=True, vector=True, graph=True),
-                intent_classification="general",
-                confidence=0.6,
-                sql_query="",
-                vector_query=stripped,
-                graph_params={},
-            )
-
-        return None
-
     def _fallback(self, query: str, patient_ref_code: str | None) -> QueryAnalysis:
         """Deterministic fallback when the SLM is unavailable."""
-        lowered = query.lower()
-        intent = "general"
-        if any(t in lowered for t in ("lab", "xét nghiệm", "labo")):
-            intent = "lab_review"
-        elif any(t in lowered for t in ("medication", "drug", "thuốc", "đơn thuốc")):
-            intent = "medication"
-        elif any(t in lowered for t in ("diagnos", "chẩn đoán", "bệnh")):
-            intent = "diagnosis"
-        elif any(t in lowered for t in ("timeline", "dòng thời gian", "lịch sử", "history")):
-            intent = "timeline"
-
         return QueryAnalysis(
-            user_intent=query,
+            intent_classification="general",
             patient_scope=patient_ref_code,
-            need_rewrite=False,
-            rewritten_query=query,
-            message=query,
-            need_hyde=False,
-            hyde_document="",
-            retrieval_plan=RetrievalPlan(sql=True, vector=True, graph=True),
-            intent_classification=intent,
-            confidence=0.3,
-            sql_query="",
             vector_query=query,
-            graph_params={},
+            retrieval_plan=RetrievalPlan(sql=True, graph=True),
         )

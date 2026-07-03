@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from lfx.custom import Component
-from lfx.io import HandleInput, Output, StrInput
-from lfx.schema import Data, DataFrame
+from lfx.io import HandleInput, IntInput, Output, StrInput
+from lfx.schema import DataFrame
 
 from config.config import get_settings
 from config.clients import Neo4jClient
@@ -23,6 +23,12 @@ class GraphRetrieverComponent(Component):
             info="QueryAnalysis from Query Analyzer.",
             input_types=["Data"],
             required=True,
+        ),
+        IntInput(
+            name="limit",
+            display_name="Number of results",
+            info="Limit the result",
+            value=20
         ),
         StrInput(
             name="patient_ref_code",
@@ -51,16 +57,20 @@ class GraphRetrieverComponent(Component):
         if not raw:
             return DataFrame([])
 
-        # Always run graph retrieval for downstream context fusion
-        if "retrieval_plan" not in raw or not isinstance(raw["retrieval_plan"], dict):
-            raw["retrieval_plan"] = {}
-        raw["retrieval_plan"]["graph"] = True
+        retrieval_plan = raw.get("retrieval_plan", {})
+        if not isinstance(retrieval_plan, dict):
+            retrieval_plan = {}
+        if not retrieval_plan.get("graph", False):
+            return DataFrame([])
 
-        patient_ref = self.patient_ref_code or raw.get("patient_scope") or None
+        patient_ref = self.patient_ref_code or raw.get("patient_scope") or ""
+        graph_query = raw.get("graph_query", "")
+        limit = 20
+
         settings = get_settings()
         neo4j = Neo4jClient(
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
         )
         retriever = _GraphRetriever(neo4j)
-        candidates = retriever.retrieve(raw, patient_ref)
+        candidates = retriever.retrieve(graph_query, patient_ref, limit)
         return DataFrame(candidates)

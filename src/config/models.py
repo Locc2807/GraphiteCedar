@@ -144,12 +144,11 @@ class ClinicalChunk:
 # ============================================================================
 
 # Intent classes exposed for the structured-output JSON schema.
-IntentClassification = Literal["general", "lab_review", "medication", "diagnosis", "timeline"]
+IntentClassification = Literal["lab_explanation", "medication_guidance", "disease_education", "clinical_timeline", "imaging_interpretation", "general_advice", "general"]
 
 
 class RetrievalPlan(BaseModel):
     sql: bool = False
-    vector: bool = False
     graph: bool = False
 
 
@@ -161,11 +160,9 @@ class QueryAnalysis(BaseModel):
     the schema at the transport level — no manual JSON parsing required.
     """
 
-    user_intent: str
     patient_scope: str | None = None
     need_rewrite: bool = False
     rewritten_query: str = ""
-    message: str = ""  # Câu hỏi THỰC SỰ cho downstream (gốc hoặc viết lại). Đây là text query mà SQL/vector/graph retriever sẽ dùng.
     need_hyde: bool = False
     hyde_document: str = ""
     retrieval_plan: RetrievalPlan = Field(default_factory=RetrievalPlan)
@@ -175,6 +172,8 @@ class QueryAnalysis(BaseModel):
     # the model can populate them when retrieval_plan.sql/vector/graph is true.
     sql_query: str = ""
     vector_query: str = ""
+    graph_query: str = ""
+    vector_filter: dict[str, Any] = Field(default_factory=dict)
     graph_params: dict[str, Any] = Field(default_factory=dict)
 
 

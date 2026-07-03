@@ -1,4 +1,4 @@
-"""Graph retriever: predefined Cypher patterns (no free-form Cypher from the agent)."""
+"""Graph retriever: executes free-form Cypher against Neo4j on behalf of the agent."""
 from __future__ import annotations
 
 import logging
@@ -8,61 +8,22 @@ from config.clients import Neo4jClient
 
 logger = logging.getLogger(__name__)
 
-# ============================================================================
-# Predefined Cypher patterns keyed by intent_classification.
-# Parameters are bound via $placeholders; never string-interpolated.
-# ============================================================================
-
-_GRAPH_PATTERNS: dict[str, str] = {
-    "lab_review": """
-        MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)-[:HAS_LAB_PANEL]->(lp:LabPanel)-[:HAS_RESULT]->(lr:LabResult)
-        RETURN e.examination_ref_code AS examination_ref_code,
-               e.date AS date,
-               lr.canonical_name AS lab_name
-        ORDER BY e.date DESC
-        LIMIT $limit
-    """,
-    "medication": """
-        MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)-[:HAS_PRESCRIPTION]->(rx:Prescription)-[:HAS_MEDICATION]->(m:Medication)
-        RETURN e.examination_ref_code AS examination_ref_code,
-               e.date AS date,
-               m.canonical_drug_name AS drug_name
-        ORDER BY e.date DESC
-        LIMIT $limit
-    """,
-    "diagnosis": """
-        MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)
-        OPTIONAL MATCH (e)-[:HAS_LAB_PANEL]->(lp:LabPanel)-[:HAS_RESULT]->(lr:LabResult)
-        OPTIONAL MATCH (e)-[:HAS_PRESCRIPTION]->(rx:Prescription)-[:HAS_MEDICATION]->(m:Medication)
-        RETURN e.examination_ref_code AS examination_ref_code,
-               e.date AS date,
-               COLLECT(DISTINCT lr.canonical_name) AS lab_names,
-               COLLECT(DISTINCT m.canonical_drug_name) AS medications
-        ORDER BY e.date DESC
-        LIMIT $limit
-    """,
-    "timeline": """
-        MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)
-        RETURN e.examination_ref_code AS examination_ref_code,
-               e.date AS date
-        ORDER BY e.date ASC
-        LIMIT $limit
-    """,
-    "general": """
-        MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)
-        RETURN e.examination_ref_code AS examination_ref_code,
-               e.date AS date
-        ORDER BY e.date DESC
-        LIMIT $limit
-    """,
-}
+_GENERIC_FALLBACK_CYPHER: str = """
+    MATCH (p:Patient {patient_ref_code: $patient_ref_code})-[:HAS_EXAMINATION]->(e:Examination)
+    RETURN e.examination_ref_code AS examination_ref_code,
+           e.date AS date
+    ORDER BY e.date DESC
+    LIMIT $limit
+"""
 
 
 class GraphRetriever:
-    """Executes predefined Cypher patterns against the patient graph.
+    """Executes free-form Cypher queries against the patient graph.
 
-    The agent must NOT generate free-form Cypher; it only selects one of the
-    predefined patterns based on the SLM's intent_classification.
+    Accepts a ``graph_query`` from the agent, executes it against Neo4j,
+    and returns structured evidence records.  When no query is supplied, or
+    when execution fails, a generic fallback Cypher returns the patient's
+    examination timeline.
     """
 
     def __init__(self, neo4j: Neo4jClient, *, default_limit: int = 20):
@@ -71,34 +32,55 @@ class GraphRetriever:
 
     def retrieve(
         self,
-        analysis: dict[str, Any],
-        patient_ref_code: str | None,
+        graph_query: str,
+        patient_ref_code: str,
+        limit: int = 20,
     ) -> list[dict[str, Any]]:
-        """If retrieval_plan.graph is False, return []. Otherwise execute the
-        predefined Cypher pattern matching the intent classification."""
-        if not analysis.get("retrieval_plan", {}).get("graph", False):
-            return []
+        """Execute ``graph_query`` (free-form Cypher) against Neo4j.
+
+        Parameters
+        ----------
+        graph_query:
+            Free-form Cypher query.  If blank/empty the generic fallback
+            pattern is used instead.
+        patient_ref_code:
+            Patient scope — required.  Returns empty list when blank.
+        limit:
+            Maximum result rows (default 20).  Bound as ``$limit``.
+
+        Returns
+        -------
+        list[dict[str, Any]]:
+            Evidence records with ``text``, ``score``, ``source``, and
+            ``intent`` fields.
+        """
         if not patient_ref_code:
             logger.warning("Graph retrieval requested without a patient_ref_code.")
             return []
 
-        intent = analysis.get("intent_classification", "general") or "general"
-        pattern = _GRAPH_PATTERNS.get(intent) or _GRAPH_PATTERNS["general"]
+        effective_query = graph_query.strip() if graph_query else ""
+        using_fallback = not bool(effective_query)
+        if not effective_query:
+            logger.info("Empty graph_query — using generic fallback.")
+            effective_query = _GENERIC_FALLBACK_CYPHER
 
-        params: dict[str, Any] = {"patient_ref_code": patient_ref_code}
-        graph_params = analysis.get("graph_params", {}) or {}
-        limit = graph_params.get("limit", self.default_limit)
-        try:
-            params["limit"] = int(limit)
-        except (TypeError, ValueError):
-            params["limit"] = self.default_limit
+        params: dict[str, Any] = {
+            "patient_ref_code": patient_ref_code,
+            "limit": limit,
+        }
 
         try:
-            records = self.neo4j.execute_query(pattern, params)
+            records = self.neo4j.execute_query(effective_query, params)
         except Exception as exc:
-            logger.warning("Graph retrieval failed for intent=%s: %s", intent, exc)
-            return []
+            logger.warning(
+                "Graph query execution failed (%s); falling back to generic fallback.",
+                exc,
+            )
+            effective_query = _GENERIC_FALLBACK_CYPHER
+            records = self.neo4j.execute_query(effective_query, params)
+            using_fallback = True
 
+        intent = "general" if using_fallback else "graph_query"
         return self._records_to_evidence(records, intent)
 
     def _records_to_evidence(
