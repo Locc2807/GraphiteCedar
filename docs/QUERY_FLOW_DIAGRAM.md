@@ -6,9 +6,7 @@
 flowchart TD
     Start([User sends chat message]) --> CI[Chat Input built-in]
 
-    CI -->|Message| PT[Prompt Template built-in]
-
-    PT -->|prompt| QA[ClinicalQueryAnalyzer]
+    CI -->|prompt| QA[ClinicalQueryAnalyzer]
 
     VLLM[vLLMModel] -->|model_output llm| QA
 
@@ -17,7 +15,7 @@ flowchart TD
     end
 
     QA -->|analysis Data| QF[QueryFusionComponent]
-    PT -->|original_query Message| QF
+    CI -->|original_query Message| QF
 
     QF -->|search_queries DataFrame| Loop[LoopComponent]
 
@@ -38,14 +36,16 @@ flowchart TD
     SQL -->|candidates| CF
     GR -->|evidence| CF
 
-    CF -->|fused_context Data| PB[PromptBuilderComponent]
-    QA -->|analysis Data| PB
+    CF -->|fused_context Data| UCB[UserContextBuilder]
+    QA -->|analysis Data| PS[PromptSelector]
+    QA -->|analysis Data| UCB
 
-    PT -->|prompt system_prompt| Agent[Agent LLM]
-    PB -->|user_context Message| Agent
+    CI -->|prompt system_prompt| PS
+    PS -->|system_prompt Message| Agent[Agent LLM]
+    UCB -->|user_message Message| Agent
 
     Agent -->|response Message| SV[SafetyValidatorToolComponent]
-    PT -->|query Message| SV
+    CI -->|query Message| SV
     CF -->|context Data| SV
     VLLM -->|model_output llm| SV
 
@@ -57,8 +57,8 @@ flowchart TD
     classDef data fill:#ffd,stroke:#333,stroke-width:1px;
     classDef store fill:#bfb,stroke:#333,stroke-width:2px;
 
-    class QA,QF,HQS,SQL,GR,CF,PB,SV,MR customCmp;
-    class CI,CO,PT,Agent,VLLM,Loop,TCV1,TCV2 builtIn;
+    class QA,QF,HQS,SQL,GR,CF,PS,UCB,SV,MR customCmp;
+    class CI,CO,Agent,VLLM,Loop,TCV1,TCV2 builtIn;
     class NE customCmp;
     class LLM data;
 ```
@@ -115,12 +115,15 @@ Calls `fuse_context()` to deduplicate and organize into sections: `clinical_cont
 Output: `Data` via `fused_context` port.
 
 ### Stage 6. Prompt building
-**PromptBuilderComponent** (old monolithic, display_name "Prompt Selector"):
-- Receives `fused_context` + `analysis` Data
-- Builds the user context message (Vietnamese) with intent, patient scope, clinical evidence, structured data, and memory context
-- Output: `user_context` Message → Agent's `system_prompt` input
+The flow now uses two complementary components:
 
-> **Note:** The codebase now contains `PromptSelector` + `UserContextBuilder` components (`langflow/custom_components/prompt/`) designed to replace this monolithic component with a dynamic intent-port pattern. Swap in the Langflow UI once the container restarts.
+- **PromptSelector** — takes `analysis` Data + a `Base Prompt` template (a `MessageTextInput` with `refresh_button=True`). The template may contain `{intent_X}` placeholders; on each refresh, `update_build_config` scans the template via regex `\{intent_(\w+)\}` and dynamically creates one `HandleInput` port per detected intent. Each prompt template (connected from a Langflow `PromptTemplate` node) supplies the text for its intent. At build time, `analysis.intent_classification` selects the matching port and replaces the `{intent_X}` placeholder in the base template.
+
+- **UserContextBuilder** — takes `fused_context` + `analysis` Data. It formats the retrieved evidence into a Vietnamese user-context message with sections `Intent`, `Bệnh nhân`, `Bằng chứng lâm sàng`, `Dữ liệu có cấu trúc`, and `Bối cảnh bệnh nhân`.
+
+Outputs:
+- `PromptSelector.system_prompt` → Message → Agent's `system_prompt` (or `input_value`) input.
+- `UserContextBuilder.user_message` → Message → Agent's `input_value` (or paired with prefix) input.
 
 A separate built-in **Prompt Template** node provides the shared system prefix to:
 - ClinicalQueryAnalyzer (`query` input)
@@ -130,8 +133,8 @@ A separate built-in **Prompt Template** node provides the shared system prefix t
 
 ### Stage 7. LLM generation
 **Agent** (built-in Agent component) receives:
-- System prefix from `Prompt Template` → `input_value`
-- User context from `PromptBuilderComponent` → `system_prompt`
+- System prompt from `PromptSelector` → `system_prompt` (already intent-aware, with placeholders substituted)
+- User context message from `UserContextBuilder` → `input_value`
 
 Generates the medical answer.
 
@@ -161,16 +164,81 @@ Output: `validated_answer` Message.
 | GraphRetrieverComponent | Data | Data | JSON via `evidence` |
 | MemoryRetrievalComponent | StrInput | DataFrame | Memory entry rows |
 | ContextFusionComponent | Data/DataFrame (×4) | Data | JSON via `fused_context` |
-| PromptBuilderComponent | Data (×2) | Message | `user_context` |
+| PromptSelector | Data + Message (dynamic per intent) | Message | `system_prompt` (intent-selected) |
+| UserContextBuilder | Data (×2) | Message | `user_message` (Vietnamese context) |
 | Agent built-in | Message (×2) | Message | LLM response |
 | SafetyValidatorToolComponent | Message (×2) + Data + LanguageModel | Message | Validated answer |
 | ChatOutput built-in | Message | UI | Final reply |
+
+## Edge-by-edge schema
+
+Each port's expected data shape — must match in both producer and consumer.
+
+### `analysis` Data (ClinicalQueryAnalyzer → QueryFusionComponent / SQLRetrieverComponent / GraphRetrieverComponent / MemoryRetrievalComponent / PromptSelector / UserContextBuilder)
+
+```yaml
+analysis:
+  message: str                   # raw user query
+  user_intent: str               # human-readable intent description
+  patient_scope: str             # patient ref code or empty string
+  need_rewrite: bool             # whether to add rewritten_query variant
+  rewritten_query: str           # normalized query if need_rewrite
+  need_hyde: bool                # whether to add hyde_document variant
+  hyde_document: str             # hypothetical answer passage if need_hyde
+  retrieval_plan:
+    sql: bool
+    vector: bool
+    graph: bool
+  intent_classification: str     # one of: general | lab_review | medication | diagnosis | timeline
+  confidence: float              # 0.0–1.0
+  sql_query: str                 # SQL to run for structured retrieval
+  vector_query: str              # base text for vector search variants
+  graph_params: dict             # param dict passed to Neo4j retrieval
+  patient_ref_code: str          # explicit patient scope, mirrors patient_scope
+```
+
+### `fused_context` Data (ContextFusionComponent → UserContextBuilder, SafetyValidatorToolComponent)
+
+```yaml
+fused_context:
+  clinical_context: list[str]      # merged text passages from vector + graph
+  structured_data:   list[dict]    # SQL facts + graph node/rel facts (has source)
+  memory_context:   list[str]      # patient memories retrieved via patient_ref_code
+  all_candidates:  list[dict]    # full merged set before sectioning
+```
+
+Each candidate row in `structured_data` / `all_candidates` carries at minimum: `text`, `score`, `source` (`"sql"` | `"vector"` | `"patient_graph"`), and when available: `chunk_ref_code` (vector/sql) or `examination_ref_code` (graph).
+
+### `system_prompt` Message (PromptSelector → Agent)
+
+The base template provided to `PromptSelector.template` (e.g. `"You are a medical assistant. {intent_general}"`) with `{intent_<classification>}` replaced by the text of the connected PromptTemplate node for that intent. If the intent classification has no connected port, the placeholder resolves to the empty string and the fallback base template is effectively returned.
+
+### `user_message` Message (UserContextBuilder → Agent)
+
+Vietnamese-formatted user-context message assembled from `fused_context` + `analysis`:
+
+```
+Intent: <intent_classification>
+Bệnh nhân: <patient_scope>
+
+=== Bằng chứng lâm sàng ===
+- <clinical line 1>
+- <clinical line 2>
+
+=== Dữ liệu có cấu trúc ===
+- <structured item, text or dict repr>
+
+=== Bối cảnh bệnh nhân ===
+- <memory entry>
+```
+
+Empty payloads fall back to `Không có dữ liệu ngữ cảnh.`.
 
 ## Why this orchestration
 
 1. **Multi-query vector search** — `QueryFusionComponent` generates search variants (original, rewritten, HyDE) and `LoopComponent` executes them sequentially, accumulating results. This improves recall compared to single-query search.
 
-2. **Selector pattern for prompts** — `PromptBuilderComponent` feeds into Agent's `system_prompt`. Future state will use `PromptSelector` with dynamic intent ports for zero-code intent addition.
+2. **Selector pattern for prompts** — `PromptSelector` drives `system_prompt` from `analysis.intent_classification`. Dynamic intent ports mean zero-code intent addition: just add a PromptTemplate node and a `{intent_X}` placeholder in the base template, then click refresh.
 
 3. **No hardcoded prompts** — all system prompts live in Langflow `PromptTemplate` nodes, editable without redeployment.
 

@@ -74,12 +74,11 @@ class ContextFusionComponent(Component):
         Output(display_name="Fused Context", name="fused_context", method="fuse"),
     ]
 
-    def fuse(self) -> DataFrame:
+    def fuse(self) -> Data:
         vector_candidates = _extract_records(self.ranked_candidates, "data")
         sql_candidates = _extract_records(self.sql_candidates, "candidates")
         graph_evidence = _extract_records(self.graph_evidence, "evidence")
         memory_entries = _extract_records(self.memory_entries, "memory")
 
         fused = fuse_context(sql_candidates, vector_candidates, graph_evidence, memory_entries)
-        rows = fused.get("structured_data", []) or []
-        return DataFrame(rows)
+        return Data(data=fused)

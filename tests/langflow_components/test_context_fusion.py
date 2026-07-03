@@ -5,7 +5,7 @@ from lfx.schema import Data, DataFrame
 
 
 def test_fuse_combines_all_sources():
-    """fuse() merges DataFrame inputs from Vector, SQL, Graph, and Memory and returns DataFrame."""
+    """fuse() merges DataFrame inputs from Vector, SQL, Graph, and Memory and returns Data."""
     from query_components.context_fusion import ContextFusionComponent
 
     comp = ContextFusionComponent.__new__(ContextFusionComponent)
@@ -35,10 +35,10 @@ def test_fuse_combines_all_sources():
 
     result = comp.fuse()
 
-    # Output is a DataFrame
-    assert isinstance(result, DataFrame)
+    # Output is a Data
+    assert isinstance(result, Data)
 
-    records = result.to_dict(orient="records")
+    records = result.data.get("structured_data", [])
     assert len(records) > 0
 
     # structured_data only keeps sources in ("sql", "patient_graph")

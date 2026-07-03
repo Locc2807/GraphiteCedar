@@ -1,37 +1,41 @@
-"""PromptSelector — selects system prompt by intent via dynamic input ports.
+"""PromptSelector — selects system prompt by intent via template-based dynamic ports.
 
-Configure 'Registered Intents' (comma-separated), click refresh to create
-dynamic HandleInput ports. Connect each PromptTemplate node's output to the
-matching intent port.  At build time, ``analysis.intent_classification``
-determines which port to read.
+Configure 'Base Prompt' template with ``{intent_X}`` placeholders, click refresh
+to dynamically create one HandleInput per placeholder. Connect each
+PromptTemplate node's output to the matching intent port. At build time,
+``analysis.intent_classification`` determines which port to read and its text
+is substituted into the placeholder in the template.
 """
 from __future__ import annotations
 
+import re
+
 from lfx.custom import Component
-from lfx.io import HandleInput, Output, StrInput
+from lfx.io import HandleInput, MessageTextInput, Output
 from lfx.schema import Data, Message
 
 
 class PromptSelector(Component):
     display_name = "Prompt Selector"
     description = (
-        "Selects system prompt by intent. "
-        "Configure 'Registered Intents' (comma-separated), click refresh to "
-        "create dynamic input ports.  Connect each PromptTemplate output to "
-        "the matching intent port."
+        "Selects system prompt by intent using a template with {intent_X} "
+        "placeholders. Click refresh after editing the template to create "
+        "one HandleInput per placeholder. Connect each PromptTemplate output "
+        "to the matching intent port."
     )
     icon = "filter-alt"
     name = "PromptSelector"
 
     inputs = [
-        StrInput(
-            name="registered_intents",
-            display_name="Registered Intents",
+        MessageTextInput(
+            name="template",
+            display_name="Base Prompt",
             info=(
-                "Comma-separated intent names. "
-                "Click refresh to create/update dynamic input ports."
+                "Base prompt template. Use {intent_X} placeholders where X is "
+                "the intent name. Click refresh to create one input port per "
+                "placeholder."
             ),
-            value="general,lab_review,medication,diagnosis,timeline",
+            value="You are a medical assistant.\n{intent_general}",
             refresh_button=True,
         ),
         HandleInput(
@@ -60,19 +64,19 @@ class PromptSelector(Component):
         field_value: str,
         field_name: str | None = None,
     ) -> dict:
-        """Dynamically create/remove HandleInput ports for registered intents."""
-        if field_name == "registered_intents":
+        """Scan the template for ``{intent_X}`` and create matching HandleInput ports."""
+        if field_name == "template":
             # Remove stale dynamic ports
             stale = [k for k in build_config if k.startswith("prompt_")]
             for k in stale:
                 del build_config[k]
 
-            # Create one HandleInput per registered intent
-            intents = [i.strip() for i in field_value.split(",") if i.strip()]
+            # Scan template for intent placeholders
+            intents = re.findall(r"\{intent_(\w+)\}", field_value or "")
             for intent in intents:
                 build_config[f"prompt_{intent}"] = {
                     "type": "HandleInput",
-                    "input_types": ["Message", "Data"],
+                    "input_types": ["Message"],
                     "display_name": f"Prompt: {intent}",
                     "info": (
                         f"System prompt template for '{intent}' intent. "
@@ -98,17 +102,21 @@ class PromptSelector(Component):
 
         port_name = f"prompt_{intent}"
         prompt_val = getattr(self, port_name, None)
+        template_text = self.template or ""
+
         if prompt_val is None:
-            return Message(text="")
+            return Message(text=template_text)
 
         # Extract text from Message / Data / str
         if hasattr(prompt_val, "text"):
-            text = prompt_val.text
+            replacement = prompt_val.text
         elif hasattr(prompt_val, "data") and isinstance(prompt_val.data, dict):
-            text = prompt_val.data.get("text", "")
+            replacement = prompt_val.data.get("text", str(prompt_val.data))
         elif isinstance(prompt_val, str):
-            text = prompt_val
+            replacement = prompt_val
         else:
-            text = str(prompt_val)
+            replacement = str(prompt_val)
 
-        return Message(text=str(text))
+        placeholder = f"{{intent_{intent}}}"
+        final_text = template_text.replace(placeholder, str(replacement))
+        return Message(text=final_text)
