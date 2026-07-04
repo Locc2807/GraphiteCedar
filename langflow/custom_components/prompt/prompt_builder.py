@@ -1,42 +1,29 @@
-"""PrometheusPromptBuilder — intent-driven dynamic prompt assembly.
+"""PromptBuilderComponent — intent-driven dynamic prompt assembly.
 
-User enters intent names (comma or newline separated) in the ``intents_list``
-CodeInput. ``update_build_config`` creates one ``prompt_{intent}`` HandleInput
-port per intent. At build time, ``analysis.intent_classification`` picks the
-matching port, ``fused_context`` supplies clinical context, and the two are
-merged into a single system ``Message``.
+Uses HandleInput(is_list=True) "+" button for connecting per-intent prompt
+Messages. At build time, analysis.intent_classification is matched against
+Message.sender to pick the right prompt. Falls back to first connected prompt
+when no sender match found.
 """
 from __future__ import annotations
 
 from lfx.custom import Component
-from lfx.io import CodeInput, DataInput, HandleInput, MessageTextInput, Output
+from lfx.io import DataInput, HandleInput, MessageTextInput, Output
 from lfx.schema import Message
 
 
 class PromptBuilderComponent(Component):
     display_name = "Prompt Builder"
     description = (
-        "Builds system prompt by intent. Enter intent names in 'intents_list' "
-        "(comma or newline separated) to create one 'prompt_{intent}' port "
-        "per intent. Connect PromptTemplate outputs to matching ports. The "
-        "fused_context and analysis inputs drive Vietnamese clinical context "
-        "assembly."
+        "Builds system prompt by intent. Connect PromptTemplate outputs "
+        "to the 'Intent Prompts' list. Each connected Message's 'sender' "
+        "field is matched against analysis.intent_classification to select "
+        "the right prompt. Falls back to the first prompt if no sender match."
     )
     icon = "filter-alt"
     name = "PromptBuilderComponent"
 
     inputs = [
-        CodeInput(
-            name="intents_list",
-            display_name="Intents List",
-            info=(
-                "Intent names, one per line or comma separated. Each intent "
-                "creates a 'prompt_{intent}' HandleInput port. Edit to add "
-                "or remove intent ports in real time."
-            ),
-            value="general\nlab_results\ndiagnosis\nmedication",
-            real_time_refresh=True,
-        ),
         MessageTextInput(
             name="template",
             display_name="Base Prompt",
@@ -57,10 +44,22 @@ class PromptBuilderComponent(Component):
             display_name="Query Analysis",
             info=(
                 "QueryAnalysis from Query Analyzer. "
-                "Uses ``intent_classification`` to pick the right port."
+                "Uses ``intent_classification`` to pick the right prompt."
             ),
             input_types=["Data"],
             required=True,
+        ),
+        HandleInput(
+            name="intent_prompts",
+            display_name="Intent Prompts",
+            info=(
+                "Connected PromptTemplate outputs, one per intent. "
+                "The Message.sender field must match the intent name "
+                "(e.g. 'medication_guidance', 'lab_explanation')."
+            ),
+            input_types=["Message"],
+            is_list=True,
+            required=False,
         ),
     ]
 
@@ -72,37 +71,7 @@ class PromptBuilderComponent(Component):
         ),
     ]
 
-    def update_build_config(
-        self,
-        build_config: dict,
-        field_value: str,
-        field_name: str | None = None,
-    ) -> dict:
-        """Create ``prompt_{intent}`` HandleInput ports from ``intents_list``."""
-        if field_name == "intents_list":
-            # Remove stale dynamic ports
-            stale = [k for k in build_config if k.startswith("prompt_")]
-            for k in stale:
-                del build_config[k]
-
-            # Split by comma or newline, strip whitespace, drop empties
-            raw = field_value or ""
-            for sep in (",", "\n"):
-                raw = raw.replace(sep, "\n")
-            intents = [i.strip() for i in raw.split("\n") if i.strip()]
-
-            for intent in intents:
-                build_config[f"prompt_{intent}"] = {
-                    "type": "HandleInput",
-                    "input_types": ["Message"],
-                    "display_name": f"Prompt: {intent}",
-                    "info": (
-                        f"System prompt template for '{intent}' intent. "
-                        "Connect PromptTemplate output here."
-                    ),
-                    "required": False,
-                }
-        return build_config
+    # -- helpers -----------------------------------------------------------
 
     def _get_analysis_dict(self) -> dict:
         v = self.analysis
@@ -168,6 +137,8 @@ class PromptBuilderComponent(Component):
 
         return "\n".join(sections)
 
+    # -- core logic --------------------------------------------------------
+
     def build_system_prompt(self) -> Message:
         analysis = self._get_analysis_dict()
         intent = analysis.get("intent_classification", "general")
@@ -179,10 +150,8 @@ class PromptBuilderComponent(Component):
         fused = self._get_fused_context_dict()
         clinical_context_text = self._format_clinical_context(fused)
 
-        # Get matching prompt port text
-        port_name = f"prompt_{intent}"
-        prompt_val = getattr(self, port_name, None)
-        intent_prompt = self._extract_prompt_text(prompt_val)
+        # Resolve intent prompt via Message.sender matching
+        resolved_text = self._resolve_intent_prompt(intent)
 
         # Concatenate: template + clinical context + intent prompt
         parts: list[str] = [template_text]
@@ -190,8 +159,27 @@ class PromptBuilderComponent(Component):
         if clinical_context_text:
             parts.append(clinical_context_text)
 
-        if intent_prompt:
-            parts.append(intent_prompt)
+        if resolved_text:
+            parts.append(resolved_text)
 
-        final_text = "\n\n".join(parts)
-        return Message(text=final_text)
+        return Message(text="\n\n".join(parts))
+
+    def _resolve_intent_prompt(self, intent: str) -> str:
+        """Find the right prompt by matching Message.sender to intent."""
+        prompts = self.intent_prompts
+        if prompts is None:
+            return ""
+        if not isinstance(prompts, list):
+            prompts = [prompts]
+
+        # Exact sender match
+        for msg in prompts:
+            sender = getattr(msg, "sender", None)
+            if sender and sender == intent:
+                return self._extract_prompt_text(msg)
+
+        # Fallback — first connected prompt
+        if prompts:
+            return self._extract_prompt_text(prompts[0])
+
+        return ""

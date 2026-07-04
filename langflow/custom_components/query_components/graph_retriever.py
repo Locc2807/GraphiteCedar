@@ -65,7 +65,7 @@ class GraphRetrieverComponent(Component):
 
         patient_ref = self.patient_ref_code or raw.get("patient_scope") or ""
         graph_query = raw.get("graph_query", "")
-        limit = 20
+        limit = self.limit or 20
 
         settings = get_settings()
         neo4j = Neo4jClient(
