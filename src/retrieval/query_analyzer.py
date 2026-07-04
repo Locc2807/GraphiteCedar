@@ -31,7 +31,6 @@ Phân tích truy vấn người dùng và trả về kế hoạch truy xuất c�
 - vector_query: text tốt nhất cho tìm kiếm embedding.
 - sql_query PHẢI là SELECT, CHỈ đọc. Không INSERT/UPDATE/DELETE/DROP.
 - Lọc bệnh nhân: examinations.patient_ref_code là cột neo. Các bảng con (lab_panels, lab_items, prescriptions, drug_items, image_reports) KHÔNG có patient_ref_code — JOIN qua examinations để lọc.
-- Dùng ngôn ngữ phù hợp với truy vấn người dùng (tiếng Việt hoặc tiếng Anh).
 
 === Schema PostgreSQL (CHỈ dùng các tên bảng này) ===
 patients(patient_ref_code TEXT PK, tenant_id TEXT, last_seen_at TIMESTAMP, updated_at TIMESTAMP)
