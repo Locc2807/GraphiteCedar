@@ -67,7 +67,7 @@ class SafetyValidatorToolComponent(Component):
             name="context",
             display_name="Supporting Context",
             info="Retrieved context used to generate the answer.",
-            input_types=["Data"],
+            input_types=["Message"],
             required=False,
         ),
     ]
@@ -81,7 +81,7 @@ class SafetyValidatorToolComponent(Component):
         if handle is None:
             return ""
         if isinstance(handle, Message):
-            return handle.text
+            return handle.text or ""
         if hasattr(handle, "data") and isinstance(handle.data, dict):
             return handle.data.get("text", str(handle))
         return str(handle)
@@ -90,37 +90,13 @@ class SafetyValidatorToolComponent(Component):
         query_text = self._extract_text(self.query)
         answer_text = self._extract_text(self.answer)
 
-        # Build context dict from the Data handle
-        ctx: dict = {}
-        if self.context is not None:
-            if isinstance(self.context, Data):
-                ctx = self.context.data
-            elif isinstance(self.context, dict):
-                ctx = self.context
-            elif hasattr(self.context, "data"):
-                ctx = self.context.data
-
-        clinical = ctx.get("clinical_context", []) or []
-        structured = ctx.get("structured_data", []) or []
-        memory = ctx.get("memory_context", []) or []
-
-        evidence_lines: list[str] = []
-        if clinical:
-            evidence_lines.append("Clinical evidence:")
-            evidence_lines.extend(f"- {line}" for line in clinical)
-        if structured:
-            evidence_lines.append("Structured data:")
-            for item in structured:
-                evidence_lines.append(f"- {item}")
-        if memory:
-            evidence_lines.append("Personalization memory:")
-            evidence_lines.extend(f"- {line}" for line in memory)
+        # ContextFusion emits a plain-text Message, extract directly
+        context_text = self._extract_text(self.context)
 
         user_prompt = (
             f"User query: {query_text}\n\n"
             f"Generated answer:\n{answer_text}\n\n"
-            f"Supporting context:\n"
-            + ("\n".join(evidence_lines) if evidence_lines else "(no context provided)")
+            f"Supporting context:\n{context_text or '(no context provided)'}"
         )
 
         try:

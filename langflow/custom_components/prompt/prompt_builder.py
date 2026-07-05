@@ -8,7 +8,7 @@ when no sender match found.
 from __future__ import annotations
 
 from lfx.custom import Component
-from lfx.io import DataInput, HandleInput, MessageTextInput, Output
+from lfx.io import HandleInput, MessageInput, MessageTextInput, Output
 from lfx.schema import Message
 
 
@@ -30,12 +30,12 @@ class PromptBuilderComponent(Component):
             info="Base prompt text. Always included as the header of the system prompt.",
             value="You are a medical assistant.",
         ),
-        DataInput(
+        MessageInput(
             name="fused_context",
             display_name="Fused Context",
             info=(
-                "Fused context from Context Fusion. Provides clinical_context, "
-                "structured_data, and memory_context sections."
+                "Fused context from Context Fusion as a Message (plain text). "
+                "ContextFusion emitted Data: text aggregation only."
             ),
             required=False,
         ),
@@ -83,15 +83,17 @@ class PromptBuilderComponent(Component):
             return v.data
         return v if isinstance(v, dict) else {}
 
-    def _get_fused_context_dict(self) -> dict:
+    def _get_fused_context_text(self) -> str:
         v = self.fused_context
         if v is None:
-            return {}
+            return ""
         if isinstance(v, list) and v:
             v = v[0]
-        if hasattr(v, "data") and isinstance(v.data, dict):
-            return v.data
-        return v if isinstance(v, dict) else {}
+        if isinstance(v, Message):
+            return v.text or ""
+        if hasattr(v, "text"):
+            return v.text or ""
+        return str(v) if v else ""
 
     def _extract_prompt_text(self, prompt_val) -> str:
         """Extract text from Message / Data / str port value."""
@@ -105,38 +107,6 @@ class PromptBuilderComponent(Component):
             return prompt_val
         return str(prompt_val)
 
-    def _format_clinical_context(self, fused: dict) -> str:
-        """Build Vietnamese clinical context string from fused context sections."""
-        sections: list[str] = []
-
-        clinical_context = fused.get("clinical_context", [])
-        if clinical_context:
-            sections.append("NGỮ CẢNH LÂM SÀNG:")
-            for i, passage in enumerate(clinical_context, 1):
-                sections.append(f"  [{i}] {passage}")
-
-        structured_data = fused.get("structured_data", [])
-        if structured_data:
-            sections.append("\nDỮ LIỆU CẤU TRÚC:")
-            for i, item in enumerate(structured_data, 1):
-                source = item.get("source", "unknown")
-                ref = item.get("chunk_ref_code", "")
-                metadata = item.get("metadata", {})
-                line = f"  [{i}] Nguồn: {source}"
-                if ref:
-                    line += f" | Mã: {ref}"
-                if metadata:
-                    line += f" | Meta: {metadata}"
-                sections.append(line)
-
-        memory_context = fused.get("memory_context", [])
-        if memory_context:
-            sections.append("\nBỘ NHỚ CÁ NHÂN HÓA:")
-            for i, mem in enumerate(memory_context, 1):
-                sections.append(f"  [{i}] {mem}")
-
-        return "\n".join(sections)
-
     # -- core logic --------------------------------------------------------
 
     def build_system_prompt(self) -> Message:
@@ -146,18 +116,17 @@ class PromptBuilderComponent(Component):
         # Always include template text as the base
         template_text = self.template or ""
 
-        # Format fused context (skip section when empty)
-        fused = self._get_fused_context_dict()
-        clinical_context_text = self._format_clinical_context(fused)
+        # ContextFusion already formatted plain-text context — use as-is
+        context_text = self._get_fused_context_text()
 
         # Resolve intent prompt via Message.sender matching
         resolved_text = self._resolve_intent_prompt(intent)
 
-        # Concatenate: template + clinical context + intent prompt
+        # Concatenate: template + fused context + intent prompt
         parts: list[str] = [template_text]
 
-        if clinical_context_text:
-            parts.append(clinical_context_text)
+        if context_text:
+            parts.append(context_text)
 
         if resolved_text:
             parts.append(resolved_text)
