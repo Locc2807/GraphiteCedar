@@ -60,6 +60,13 @@ class QdrantClient:
             sparse_vectors_config={
                 "text_sparse": models.SparseVectorParams(),
             },
+            quantization_config=models.ScalarQuantization(
+                scalar=models.ScalarQuantizationConfig(
+                    type=models.ScalarType.INT8,
+                    quantile=0.99,
+                    always_ram=True,
+                )
+            ),
         )
         for field in self.PAYLOAD_INDEX_FIELDS:
             field_type = models.PayloadSchemaType.KEYWORD

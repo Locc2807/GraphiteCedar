@@ -6,6 +6,7 @@ system is idempotent and can be re-run safely.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,6 +84,26 @@ def initialize_system(
         )
 
     qdrant = QdrantClient(settings.qdrant_url, settings.qdrant_collection)
+
+    force_recreate = os.environ.get("FORCE_RECREATE_COLLECTION", "false").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    if force_recreate and qdrant._client.collection_exists(
+        settings.qdrant_collection
+    ):
+        logger.warning(
+            "Forcing re-creation of Qdrant collection '%s' due to FORCE_RECREATE_COLLECTION=true",
+            settings.qdrant_collection,
+        )
+        qdrant._client.delete_collection(settings.qdrant_collection)
+    elif force_recreate:
+        logger.info(
+            "FORCE_RECREATE_COLLECTION=true but collection '%s' does not exist; creating it fresh.",
+            settings.qdrant_collection,
+        )
+
     qdrant.ensure_collection(vector_size)
 
     return InitPlan(
