@@ -233,6 +233,8 @@ examinations/**
 tests/*
 !tests/langflow_components/
 !tests/langflow_components/**
+!tests/perf/
+!tests/perf/**
 !tests/__init__.py
 tests/**/__pycache__/
 tests/**/_test*.py
