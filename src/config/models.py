@@ -158,12 +158,15 @@ class QueryAnalysis(BaseModel):
     Used as the response_format schema with OpenAI-compatible endpoints
     (vLLM guided decoding). All fields are typed so the model must satisfy
     the schema at the transport level — no manual JSON parsing required.
+
+    Empty-string contract: ``sql_query`` and ``graph_query`` MUST be left
+    empty (``""``) when the corresponding ``retrieval_plan`` flag is false.
+    ``rewritten_query`` and ``hyde_document`` are always produced; downstream
+    consumers treat an empty string as "skip this variant".
     """
 
     patient_scope: str | None = None
-    need_rewrite: bool = False
     rewritten_query: str = ""
-    need_hyde: bool = False
     hyde_document: str = ""
     retrieval_plan: RetrievalPlan = Field(default_factory=RetrievalPlan)
     intent_classification: IntentClassification = "general"

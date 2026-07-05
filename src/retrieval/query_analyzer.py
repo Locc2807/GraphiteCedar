@@ -10,7 +10,7 @@ from config.models import QueryAnalysis, RetrievalPlan
 
 logger = logging.getLogger(__name__)
 
-_SYSTEM_PROMPT = """Bạn là trợ lý phân tích truy vấn lâm sàng cho hệ thống Graph RAG y tế tiếng Việt.
+_SYSTEM_PROMPT = """Bạn là trợ lý phân tích truy vấn lâm sàng cho hệ thống hỗ trợ y tế tiếng Việt.
 Phân tích truy vấn người dùng và trả về kế hoạch truy xuất có cấu trúc.
 
 === Phân loại ý định (intent_classification) ===
@@ -25,12 +25,21 @@ Phân tích truy vấn người dùng và trả về kế hoạch truy xuất c�
 === Quy tắc chung ===
 - retrieval_plan.sql=true nếu truy vấn cần dạng bảng/xét nghiệm/thuốc/khám.
 - retrieval_plan.graph=true nếu cần dòng thời gian, tiền sử thuốc, chẩn đoán, quan hệ kiến thức y khoa.
-- need_rewrite=true khi truy vấn mơ hồ/thiếu thông tin → viết lại rõ ràng hơn. Nếu truy vấn đã rõ → need_rewrite=false.
-- need_hyde=true khi cần suy luận lâm sàng phức tạp → tạo hyde_document (đoạn văn giả lập bệnh án). Truy vấn đơn giản → need_hyde=false.
-- rewritten_query: truy vấn được viết lại rõ ràng hơn (nếu need_rewrite=true), ngược lại giữ nguyên truy vấn gốc.
+- KHÔNG dùng luật quyết định để bật/tắt việc sinh rewritten_query hay hyde_document — luôn sinh đầy đủ cả hai như hướng dẫn trong Quy tắc xuất câu truy vấn.
 - vector_query: text tốt nhất cho tìm kiếm embedding.
 - sql_query PHẢI là SELECT, CHỈ đọc. Không INSERT/UPDATE/DELETE/DROP.
 - Lọc bệnh nhân: examinations.patient_ref_code là cột neo. Các bảng con (lab_panels, lab_items, prescriptions, drug_items, image_reports) KHÔNG có patient_ref_code — JOIN qua examinations để lọc.
+
+=== Quy tắc xuất câu truy vấn (BẮT BUỘC) ===
+- LUÔN tạo rewritten_query: viết lại truy vấn người dùng rõ ràng hơn và tối ưu cho tìm kiếm vector. Ngay cả khi truy vấn đã rõ, vẫn viết lại.
+- LUÔN tạo hyde_document: đoạn văn giả lập bệnh án chứa câu trả lời giả định cho truy vấn. Dù truy vấn đơn giản hay phức tạp.
+- retrieval_plan.sql=false ⇒ sql_query="" (BỎ TRỐNG tuyệt đối). KHÔNG bao giờ sinh sql_query khi không cần SQL.
+- retrieval_plan.graph=false ⇒ graph_query="" (BỎ TRỐNG tuyệt đối). KHÔNG bao giờ sinh graph_query khi không cần đồ thị.
+- Sau khi sinh, KIỂM TRA lại: nếu retrieval_plan.sql=false mà sql_query không rỗng ⇒ xóa. Tương tự với graph.
+
+=== Quy tắc phạm vi bệnh nhân (patient_scope) ===
+- patient_scope LÀ TÙY CHỌN. Nếu được cung cấp mã bệnh nhân trong ngữ cảnh đầu vào, đặt patient_scope bằng mã đó (hệ thống sẽ tự động điền nếu SLM bỏ qua).
+- Nếu truy vấn y tế chung, câu hỏi lý thuyết hoặc giáo dục bệnh lý không liên quan đến bệnh nhân cụ thể (ví dụ: "Viêm gan B là gì?", "Tác dụng phụ của Aspirin là gì?"), đặt patient_scope="" (chuỗi rỗng) hoặc null. KHÔNG cố gắng gắn mã bệnh nhân vào các câu hỏi dạng này.
 
 === Schema PostgreSQL (CHỈ dùng các tên bảng này) ===
 patients(patient_ref_code TEXT PK, tenant_id TEXT, last_seen_at TIMESTAMP, updated_at TIMESTAMP)
