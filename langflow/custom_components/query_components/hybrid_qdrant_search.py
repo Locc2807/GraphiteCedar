@@ -32,15 +32,9 @@ class HybridQdrantSearch(Component):
         HandleInput(
             name="analysis",
             display_name="Query Analysis",
-            info="QueryAnalysis JSON; provides vector_filter hints (chunk_type, date) for Qdrant filtering.",
+            info="QueryAnalysis JSON; provides vector_filter hints (chunk_type, date) and patient_scope for Qdrant filtering.",
             input_types=["Data"],
-            required=False,
-        ),
-        StrInput(
-            name="patient_ref_code",
-            display_name="Patient Ref Code",
-            info="Patient reference code for Qdrant payload filtering.",
-            value="",
+            required=True,
         ),
         IntInput(
             name="number_of_results",
@@ -138,13 +132,14 @@ class HybridQdrantSearch(Component):
         if self.analysis is not None and not raw:
             return DataFrame([])
 
-        # Build filter from component patient_ref_code and analysis vector_filter hints
+        # Build filter from analysis patient_scope and vector_filter hints
+        patient_ref = raw.get("patient_scope") or ""
         filter_conditions = []
-        if self.patient_ref_code:
+        if patient_ref:
             filter_conditions.append(
                 models.FieldCondition(
                     key="patient_ref_code",
-                    match=models.MatchValue(value=str(self.patient_ref_code)),
+                    match=models.MatchValue(value=str(patient_ref)),
                 )
             )
 

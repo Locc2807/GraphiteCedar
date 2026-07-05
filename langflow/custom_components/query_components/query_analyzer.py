@@ -69,9 +69,7 @@ class QueryAnalyzerComponent(Component):
         analysis = analyzer.analyze(query_text, patient_ref)
         return Data(data={
             "patient_scope": analysis.patient_scope,
-            "need_rewrite": analysis.need_rewrite,
             "rewritten_query": analysis.rewritten_query,
-            "need_hyde": analysis.need_hyde,
             "hyde_document": analysis.hyde_document,
             "retrieval_plan": {
                 "sql": analysis.retrieval_plan.sql,

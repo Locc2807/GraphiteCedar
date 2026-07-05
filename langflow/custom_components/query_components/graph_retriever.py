@@ -30,13 +30,6 @@ class GraphRetrieverComponent(Component):
             info="Limit the result",
             value=20
         ),
-        StrInput(
-            name="patient_ref_code",
-            display_name="Patient Ref Code",
-            info="Patient reference code (optional).",
-            required=False,
-            value="",
-        ),
     ]
 
     outputs = [
@@ -63,7 +56,7 @@ class GraphRetrieverComponent(Component):
         if not retrieval_plan.get("graph", False):
             return DataFrame([])
 
-        patient_ref = self.patient_ref_code or raw.get("patient_scope") or ""
+        patient_ref = raw.get("patient_scope") or ""
         graph_query = raw.get("graph_query", "")
         limit = self.limit or 20
 

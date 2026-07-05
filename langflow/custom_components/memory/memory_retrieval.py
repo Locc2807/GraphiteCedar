@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from lfx.custom import Component
-from lfx.io import Output, StrInput
+from lfx.io import HandleInput, Output
 from lfx.schema import DataFrame
 
 from config.config import get_settings
@@ -16,12 +16,12 @@ class MemoryRetrievalComponent(Component):
     name = "MemoryRetrievalComponent"
 
     inputs = [
-        StrInput(
-            name="patient_ref_code",
-            display_name="Patient Ref Code",
-            info="Patient reference code to retrieve memories for.",
-            required=False,
-            value="",
+        HandleInput(
+            name="analysis",
+            display_name="Query Analysis",
+            info="QueryAnalysis Data from Query Analyzer.",
+            input_types=["Data"],
+            required=True,
         ),
     ]
 
@@ -30,7 +30,15 @@ class MemoryRetrievalComponent(Component):
     ]
 
     def retrieve(self) -> DataFrame:
-        patient_ref = self.patient_ref_code or None
+        raw = {}
+        val = self.analysis
+        if val is not None:
+            if isinstance(val, list) and val:
+                val = val[0]
+            if hasattr(val, "data") and isinstance(val.data, dict):
+                raw = val.data
+
+        patient_ref = raw.get("patient_scope") or None
 
         if not patient_ref:
             return DataFrame([])

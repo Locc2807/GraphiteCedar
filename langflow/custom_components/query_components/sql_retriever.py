@@ -23,13 +23,6 @@ class SQLRetrieverComponent(Component):
             input_types=["Data"],
             required=True,
         ),
-        StrInput(
-            name="patient_ref_code",
-            display_name="Patient Ref Code",
-            info="Patient reference code (optional).",
-            required=False,
-            value="",
-        ),
     ]
 
     outputs = [
@@ -55,7 +48,7 @@ class SQLRetrieverComponent(Component):
             raw["retrieval_plan"] = {}
         raw["retrieval_plan"]["sql"] = True
 
-        patient_ref = self.patient_ref_code or raw.get("patient_scope") or None
+        patient_ref = raw.get("patient_scope") or None
         settings = get_settings()
         retriever = _SQLRetriever(settings.postgres_dsn)
         candidates = retriever.retrieve(raw, patient_ref)

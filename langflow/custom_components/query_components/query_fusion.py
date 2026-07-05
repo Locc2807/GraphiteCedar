@@ -56,14 +56,12 @@ class QueryFusionComponent(Component):
 
         self._rows.append({"query": original, "type": "original", "text": original})
 
-        if analysis.get("need_rewrite"):
-            rewritten = analysis.get("rewritten_query", "")
-            if rewritten:
-                self._rows.append({"query": rewritten, "type": "rewritten", "text": rewritten})
+        rewritten = analysis.get("rewritten_query", "")
+        if rewritten and rewritten.strip():
+            self._rows.append({"query": rewritten, "type": "rewritten", "text": rewritten})
 
-        if analysis.get("need_hyde"):
-            hyde = analysis.get("hyde_document", "")
-            if hyde:
-                self._rows.append({"query": hyde, "type": "hyde", "text": hyde})
+        hyde = analysis.get("hyde_document", "")
+        if hyde and hyde.strip():
+            self._rows.append({"query": hyde, "type": "hyde", "text": hyde})
 
         return DataFrame(self._rows)
