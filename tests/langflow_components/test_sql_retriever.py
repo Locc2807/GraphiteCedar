@@ -11,9 +11,7 @@ def _make_analysis_data(**overrides):
     payload = {
         "user_intent": "Xét nghiệm gan",
         "patient_scope": "DR180001474",
-        "need_rewrite": False,
         "rewritten_query": "",
-        "need_hyde": False,
         "hyde_document": "",
         "retrieval_plan": {"sql": True, "vector": True, "graph": False},
         "intent_classification": "lab_review",
@@ -32,7 +30,6 @@ def test_retrieve_returns_candidates():
 
     comp = SQLRetrieverComponent.__new__(SQLRetrieverComponent)
     comp.analysis = _make_analysis_data()
-    comp.patient_ref_code = "DR180001474"
 
     mock_candidate = {
         "chunk_ref_code": "CHUNK001",
@@ -64,7 +61,6 @@ def test_retrieve_empty_analysis():
 
     comp = SQLRetrieverComponent.__new__(SQLRetrieverComponent)
     comp.analysis = None
-    comp.patient_ref_code = ""
 
     result = comp.retrieve()
 
@@ -78,7 +74,6 @@ def test_retrieve_dict_input():
 
     comp = SQLRetrieverComponent.__new__(SQLRetrieverComponent)
     comp.analysis = _make_analysis_data().data  # pass raw dict, not Data
-    comp.patient_ref_code = ""
 
     mock_retriever = MagicMock()
     mock_retriever.retrieve.return_value = []

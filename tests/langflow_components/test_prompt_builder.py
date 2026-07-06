@@ -8,9 +8,7 @@ def _make_analysis_data(**overrides):
     payload = {
         "user_intent": "Xét nghiệm gan",
         "patient_scope": "DR180001474",
-        "need_rewrite": False,
         "rewritten_query": "",
-        "need_hyde": False,
         "hyde_document": "",
         "retrieval_plan": {"sql": True, "vector": True, "graph": True},
         "intent_classification": "lab_review",
@@ -21,13 +19,17 @@ def _make_analysis_data(**overrides):
 
 
 def _make_fused_context(**overrides):
-    payload = {
-        "clinical_context": ["ALT 23.34 U/l", "AST 18.36 U/l"],
-        "structured_data": [{"source": "sql", "chunk_ref_code": "CHK001", "metadata": {}}],
-        "memory_context": ["allergy: Penicillin"],
-    }
+    """Return a Message with fused context text, as ContextFusion now emits."""
+    base_parts = [
+        "ALT 23.34 U/l",
+        "AST 18.36 U/l",
+        "{'source': 'sql', 'chunk_ref_code': 'CHK001', 'metadata': {}}",
+        "allergy: Penicillin",
+    ]
+    text = "\n".join(str(p) for p in base_parts)
+    payload = {"text": text}
     payload.update(overrides)
-    return Data(data=payload)
+    return Message(text=payload["text"])
 
 
 def test_build_template_lab_review():

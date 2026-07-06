@@ -11,9 +11,7 @@ def _make_analysis_data(**overrides):
     payload = {
         "user_intent": "Xét nghiệm gan",
         "patient_scope": "DR180001474",
-        "need_rewrite": False,
         "rewritten_query": "",
-        "need_hyde": False,
         "hyde_document": "",
         "retrieval_plan": {"sql": True, "vector": True, "graph": True},
         "intent_classification": "lab_review",
@@ -32,7 +30,6 @@ def test_retrieve_returns_evidence():
 
     comp = GraphRetrieverComponent.__new__(GraphRetrieverComponent)
     comp.analysis = _make_analysis_data()
-    comp.patient_ref_code = "DR180001474"
 
     dict_evidence = {
         "source": "patient_graph",
@@ -70,7 +67,6 @@ def test_retrieve_empty_analysis():
 
     comp = GraphRetrieverComponent.__new__(GraphRetrieverComponent)
     comp.analysis = None
-    comp.patient_ref_code = ""
 
     result = comp.retrieve()
 

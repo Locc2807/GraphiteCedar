@@ -20,7 +20,9 @@ When integrating external services (vector stores, LLMs, embedders, databases), 
 
 ## Langflow Flow Execution — patient_ref_code Required
 
-All query-time Langflow components (QueryAnalyzerComponent, GraphRetriever, SQLRetriever, MemoryRetrieval, MemoryExtraction) require a `patient_ref_code` to scope retrieval to a specific patient. When writing code that calls `run_flow()` via API, Python SDK, or MCP `run_flow` tool, the agent MUST include `patient_ref_code` in the `tweaks` parameter for ALL components that expose it.
+Patient scoping is now consolidated into the **Clinical Query Analyzer** only. Downstream retrievers (GraphRetriever, SQLRetriever, HybridQdrantSearch, MemoryRetrieval) read `patient_scope` from the analyzer's `QueryAnalysis` output — they no longer expose their own `patient_ref_code` inputs.
+
+When calling `run_flow()` via API, Python SDK, or MCP `run_flow` tool, only the `Clinical Query Analyzer` component needs a `patient_ref_code` tweak:
 
 **Pattern — MCP `run_flow`**:
 ```python
@@ -29,10 +31,6 @@ run_flow(
     input_value="What labs does patient have?",
     tweaks={
         "Clinical Query Analyzer": {"patient_ref_code": "PAT-001"},
-        "Graph Retriever":       {"patient_ref_code": "PAT-001"},
-        "SQL Retriever":         {"patient_ref_code": "PAT-001"},
-        "Memory Retrieval":      {"patient_ref_code": "PAT-001"},
-        "Memory Extraction":     {"patient_ref_code": "PAT-001"},
     }
 )
 ```
@@ -42,22 +40,20 @@ run_flow(
 {
   "input_value": "query text",
   "tweaks": {
-    "Clinical Query Analyzer": {"patient_ref_code": "PAT-001"},
-    "Graph Retriever": {"patient_ref_code": "PAT-001"},
-    "SQL Retriever": {"patient_ref_code": "PAT-001"},
-    "Memory Retrieval": {"patient_ref_code": "PAT-001"}
+    "Clinical Query Analyzer": {"patient_ref_code": "PAT-001"}
   }
 }
 ```
 
-If the flow is wired with a single `patient_ref_code` TextInput component connected to all consumers, tweak only that TextInput node instead.
+If the flow is wired with a single `patient_ref_code` TextInput component connected to the analyzer, tweak only that TextInput node instead.
 
-**Components needing patient_ref_code**:
-- QueryAnalyzerComponent → sets `patient_scope` in analysis output (flows downstream to HybridQdrantSearch, GraphRetriever, SQLRetriever via `analysis.patient_scope`)
-- GraphRetrieverComponent → fallback if analysis lacks patient_scope
-- SQLRetrieverComponent → fallback if analysis lacks patient_scope
-- MemoryRetrievalComponent → **skips entirely if patient_ref_code empty** (no analysis connection)
-- MemoryExtractionToolComponent → **skips entirely if patient_ref_code empty**
+**Components consuming patient_scope from analysis**:
+- QueryAnalyzerComponent → sets `patient_scope` in analysis output (flows downstream to HybridQdrantSearch, GraphRetriever, SQLRetriever, MemoryRetrieval via `analysis.patient_scope`)
+- GraphRetrieverComponent → reads from analysis
+- SQLRetrieverComponent → reads from analysis
+- HybridQdrantSearch → reads from analysis
+- MemoryRetrievalComponent → reads from analysis; **skips entirely if patient_scope empty**
+- MemoryExtractionToolComponent → **retains its own StrInput** (tool-mode limitation; cannot rely on analysis handle)
 
 ## Autonomous Workflow
 - After each coherent task or phase, inspect `git diff`, run the relevant tests/checks for that slice, stage only intentional changes, commit with a conventional message (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`), then continue autonomously.

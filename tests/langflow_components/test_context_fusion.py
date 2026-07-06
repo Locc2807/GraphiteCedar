@@ -1,11 +1,11 @@
 """Tests for ContextFusionComponent."""
 from __future__ import annotations
 
-from lfx.schema import Data, DataFrame
+from lfx.schema import Data, DataFrame, Message
 
 
 def test_fuse_combines_all_sources():
-    """fuse() merges DataFrame inputs from Vector, SQL, Graph, and Memory and returns Data."""
+    """fuse() merges DataFrame inputs from Vector, SQL, Graph, and Memory and returns Message."""
     from query_components.context_fusion import ContextFusionComponent
 
     comp = ContextFusionComponent.__new__(ContextFusionComponent)
@@ -35,20 +35,29 @@ def test_fuse_combines_all_sources():
 
     result = comp.fuse()
 
-    # Output is a Data
-    assert isinstance(result, Data)
+    # Output is a Message
+    assert isinstance(result, Message)
 
-    records = result.data.get("structured_data", [])
-    assert len(records) > 0
+    # Check that text contains aggregated context
+    assert "Vector result one" in result.text
+    assert "Vector result two" in result.text
+    assert "SQL result unique" in result.text
+    assert "Graph timeline data" in result.text
+    assert "allergy: Penicillin" in result.text
+    assert "Prefers morning visits" in result.text
 
-    # structured_data only keeps sources in ("sql", "patient_graph")
-    sources = [r["source"] for r in records]
-    assert "sql" in sources
-    assert "patient_graph" in sources
 
-    # Duplicate VEC001 from SQL is skipped because VEC001 already seen from vector
-    chunk_refs = [r["chunk_ref_code"] for r in records]
-    assert "SQL001" in chunk_refs
+def test_fuse_empty_inputs():
+    """fuse() with all empty inputs returns Message with fallback text."""
+    from query_components.context_fusion import ContextFusionComponent
 
-    # Vector-only rows are NOT in structured_data (source="vector" filtered out)
-    assert "vector" not in sources
+    comp = ContextFusionComponent.__new__(ContextFusionComponent)
+    comp.ranked_candidates = DataFrame([])
+    comp.sql_candidates = DataFrame([])
+    comp.graph_evidence = DataFrame([])
+    comp.memory_entries = DataFrame([])
+
+    result = comp.fuse()
+
+    assert isinstance(result, Message)
+    assert "Không có dữ liệu ngữ cảnh" in result.text

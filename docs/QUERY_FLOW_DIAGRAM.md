@@ -1,3 +1,5 @@
+<!-- STALE — replaced by .omo/plans/query-optimization.md. Do not edit. -->
+
 # Healthcare RAG Query Flow — System Overview
 
 ## End-to-End Chat Query Pipeline

@@ -2,10 +2,30 @@
 
 from __future__ import annotations
 
+import functools
+
 from lfx.custom import Component
 from lfx.io import BoolInput, HandleInput, IntInput, Output, StrInput
 from lfx.schema import Data, DataFrame
 from lfx.log.logger import logger
+
+
+@functools.lru_cache(maxsize=256)
+def _encode_query(query_text: str, sparse_only: bool = False) -> tuple:
+    """Cache query encoding results — same text in same session skips re-encode.
+
+    Returns (dense_vec_list_or_None, sparse_lexical_or_None).
+    We store as tuple for hashability.
+    """
+    model = HybridQdrantSearch._get_bge_m3_model()
+    result = model.encode(
+        [query_text],
+        return_dense=not sparse_only,
+        return_sparse=True,
+    )
+    dense = result["dense_vecs"][0].tolist() if not sparse_only else None
+    sparse = result.get("lexical_weights", [{}])[0] or {}
+    return (dense, sparse)
 
 
 class HybridQdrantSearch(Component):
@@ -74,7 +94,13 @@ class HybridQdrantSearch(Component):
 
     @classmethod
     def _get_bge_m3_model(cls):
-        """Singleton helper to load BGE-M3 only once and only when needed."""
+        """Singleton helper to load BGE-M3 only once and only when needed.
+
+        Environment knobs (all optional):
+          EMBEDDING_USE_FP16   (default: "true")
+          EMBEDDING_DEVICE     (default: "cpu")
+          EMBEDDING_MAX_LENGTH (default: "512")
+        """
         from FlagEmbedding import BGEM3FlagModel
         import os
 
@@ -82,10 +108,18 @@ class HybridQdrantSearch(Component):
         os.environ["HF_HUB_CACHE"] = os.path.expanduser("~/.cache/huggingface")
 
         if not hasattr(cls, "_sparse_model"):
-            logger.info("[HybridQdrantSearch] Loading BGE-M3 model (first run only)...")
+            use_fp16 = os.environ.get("EMBEDDING_USE_FP16", "true").lower() in ("true", "1", "yes")
+            device = os.environ.get("EMBEDDING_DEVICE", "cpu")
+            max_length = int(os.environ.get("EMBEDDING_MAX_LENGTH", "512"))
+
+            logger.info(
+                "[HybridQdrantSearch] Loading BGE-M3 (use_fp16=%s, device=%s, max_length=%s)...",
+                use_fp16, device, max_length,
+            )
             cls._sparse_model = BGEM3FlagModel(
                 "BAAI/bge-m3",
-                use_fp16=False,  # CPU-friendly; set True if GPU available
+                use_fp16=use_fp16,
+                device=device,
                 cache_dir=os.environ["HF_HUB_CACHE"],
             )
             # Warm-up with dummy encode (both dense and sparse to warm up all sub-modules)
@@ -165,7 +199,10 @@ class HybridQdrantSearch(Component):
             models.Filter(must=filter_conditions) if filter_conditions else None
         )
 
-        client = QdrantClient(host=self.host, port=int(self.port))
+        cls_type = type(self)
+        if not hasattr(cls_type, "_qclient") or cls_type._qclient is None:
+            cls_type._qclient = QdrantClient(host=self.host, port=int(self.port))
+        client = cls_type._qclient
         k = int(self.number_of_results or 10)
 
         # Generate vectors
@@ -177,29 +214,14 @@ class HybridQdrantSearch(Component):
             dense_vec = list(self.embedding.embed_query(query_text))
 
             if self.hybrid_search:
-                # Need Sparse -> Use BGE-M3 just for sparse
-                bge_model = self._get_bge_m3_model()
-                sparse_out = bge_model.encode(
-                    [query_text], return_dense=False, return_sparse=True
-                )
-                sparse_lexical = sparse_out.get("lexical_weights", [{}])[0] or {}
+                # Need Sparse -> Use cached BGE-M3 just for sparse
+                _, sparse_lexical = _encode_query(query_text, sparse_only=True)
         else:
-            # No external embedding -> Fallback to BGE-M3 for everything
-            bge_model = self._get_bge_m3_model()
-
+            # No external embedding -> Fallback to BGE-M3 for everything (cached)
             if self.hybrid_search:
-                # Need Both Dense + Sparse -> Optimized single pass
-                bge_out = bge_model.encode(
-                    [query_text], return_dense=True, return_sparse=True
-                )
-                dense_vec = bge_out["dense_vecs"][0].tolist()
-                sparse_lexical = bge_out.get("lexical_weights", [{}])[0] or {}
+                dense_vec, sparse_lexical = _encode_query(query_text, sparse_only=False)
             else:
-                # Need Dense only
-                bge_out = bge_model.encode(
-                    [query_text], return_dense=True, return_sparse=False
-                )
-                dense_vec = bge_out["dense_vecs"][0].tolist()
+                dense_vec, _ = _encode_query(query_text, sparse_only=True)
         
         # Qdrant search
         if not self.hybrid_search:

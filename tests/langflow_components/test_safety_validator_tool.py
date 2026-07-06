@@ -17,11 +17,7 @@ def test_validate_safe_answer_returns_original():
     comp.llm = MagicMock()
     comp.query = Message(text="Bệnh nhân có dị ứng gì?")
     comp.answer = Message(text="Bệnh nhân dị ứng Penicillin.")
-    comp.context = Data(data={
-        "clinical_context": ["ALT 23.34 U/l"],
-        "structured_data": [],
-        "memory_context": [],
-    })
+    comp.context = Message(text="ALT 23.34 U/l")
 
     mock_safety = SafetyOutput(is_safe=True, issues=[], revised_answer="")
     object.__setattr__(mock_safety, "reasoning", "Answer is well-supported by context.")
@@ -44,11 +40,7 @@ def test_validate_unsafe_answer_returns_revised():
     comp.llm = MagicMock()
     comp.query = Message(text="Tôi nên uống thuốc gì?")
     comp.answer = Message(text="Bạn nên uống Boganic liều cao ngay.")
-    comp.context = Data(data={
-        "clinical_context": ["Bệnh nhân đang dùng Boganic từ đơn trước"],
-        "structured_data": [],
-        "memory_context": [],
-    })
+    comp.context = Message(text="Bệnh nhân đang dùng Boganic từ đơn trước")
 
     revised_text = "Khuyến nghị của bạn dựa trên đơn thuốc cũ. Hãy tham khảo bác sĩ trước khi dùng."
     mock_safety = SafetyOutput(
@@ -75,11 +67,7 @@ def test_validate_llm_failure_falls_back():
 
     comp.query = Message(text="test query")
     comp.answer = Message(text="best-effort answer")
-    comp.context = Data(data={
-        "clinical_context": [],
-        "structured_data": [],
-        "memory_context": [],
-    })
+    comp.context = Message(text="")
 
     result = comp.validate()
 
