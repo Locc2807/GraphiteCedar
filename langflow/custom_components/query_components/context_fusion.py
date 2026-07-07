@@ -74,6 +74,30 @@ class ContextFusionComponent(Component):
         Output(display_name="Fused Context", name="fused_context", method="fuse"),
     ]
 
+    def context_builder(self, fused_dict: dict) -> str:
+        parts: list[str] = []
+        
+        clinical_context = fused_dict.get("clinical_context", [])
+        if clinical_context:
+            parts.append("=== Ngữ cảnh y khoa ===")
+            for passage in clinical_context:
+                parts.append(str(passage))
+                
+        structured_data = fused_dict.get("structured_data", [])
+        if structured_data:
+            parts.append("\n=== Dữ liệu cấu trúc ===")
+            for item in structured_data:
+                parts.append(str(item))
+                
+        memory_context = fused_dict.get("memory_context", [])
+        if memory_context:
+            parts.append("\n=== Ghi chú đặc biệt ===")
+            for mem in memory_context:
+                parts.append(str(mem))
+                
+        text = "\n".join(parts).strip()
+        return text or "Không có dữ liệu ngữ cảnh."
+
     def fuse(self) -> Message:
         vector_candidates = _extract_records(self.ranked_candidates, "data")
         sql_candidates = _extract_records(self.sql_candidates, "candidates")
@@ -82,13 +106,5 @@ class ContextFusionComponent(Component):
 
         fused_dict = fuse_context(sql_candidates, vector_candidates, graph_evidence, memory_entries)
 
-        # Aggregate text fields as plain text — no sender convention here
-        parts: list[str] = []
-        for passage in fused_dict.get("clinical_context", []):
-            parts.append(str(passage))
-        for item in fused_dict.get("structured_data", []):
-            parts.append(str(item))
-        for mem in fused_dict.get("memory_context", []):
-            parts.append(str(mem))
-        text = "\n".join(parts).strip() or "Không có dữ liệu ngữ cảnh."
+        text = self.context_builder(fused_dict)
         return Message(text=text)
