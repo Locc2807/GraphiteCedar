@@ -12,7 +12,7 @@ from typing import Any
 from config.config import get_settings
 from ingestion.postgres_repo import PostgresRepository
 from lfx.custom import Component
-from lfx.io import DataInput, Output, StrInput
+from lfx.io import DataInput, DropdownInput, Output, StrInput
 from lfx.schema import Data
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ class IngestionRunTracker(Component):
             name="ingestion_run_ref_code",
             required=True,
         ),
-        StrInput(
+        DropdownInput(
             name="status",
             value="processing",
             options=["processing", "succeeded", "failed"],

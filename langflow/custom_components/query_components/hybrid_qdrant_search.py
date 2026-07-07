@@ -96,10 +96,9 @@ class HybridQdrantSearch(Component):
     def _get_bge_m3_model(cls):
         """Singleton helper to load BGE-M3 only once and only when needed.
 
-        Environment knobs (all optional):
+        Environment (all optional):
           EMBEDDING_USE_FP16   (default: "true")
           EMBEDDING_DEVICE     (default: "cpu")
-          EMBEDDING_MAX_LENGTH (default: "512")
         """
         from FlagEmbedding import BGEM3FlagModel
         import os
@@ -110,11 +109,10 @@ class HybridQdrantSearch(Component):
         if not hasattr(cls, "_sparse_model"):
             use_fp16 = os.environ.get("EMBEDDING_USE_FP16", "true").lower() in ("true", "1", "yes")
             device = os.environ.get("EMBEDDING_DEVICE", "cpu")
-            max_length = int(os.environ.get("EMBEDDING_MAX_LENGTH", "512"))
 
             logger.info(
-                "[HybridQdrantSearch] Loading BGE-M3 (use_fp16=%s, device=%s, max_length=%s)...",
-                use_fp16, device, max_length,
+                "[HybridQdrantSearch] Loading BGE-M3 (use_fp16=%s, device=%s) (PID: %s)...",
+                use_fp16, device, os.getpid()
             )
             cls._sparse_model = BGEM3FlagModel(
                 "BAAI/bge-m3",

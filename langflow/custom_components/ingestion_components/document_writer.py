@@ -42,7 +42,7 @@ class DocumentWriter(Component):
         DataInput(
             name="bundle_data",
             display_name="Bundle Data",
-            input_types=["Message"],
+            input_types=["JSON"],
             info="Normalized bundle output from NormalizedBundleOutput component.",
         ),
         DataInput(

@@ -47,7 +47,7 @@ class ChunkBuilder(Component):
         DataInput(
             name="bundle_data",
             display_name="Bundle Data",
-            input_types=["Message"],
+            input_types=["JSON"],
             info="Normalized clinical bundle from NormalizedBundle component.",
         ),
     ]

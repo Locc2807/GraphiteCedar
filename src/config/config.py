@@ -40,6 +40,7 @@ class Settings:
     langflow_api_key: str = ""
     langflow_chat_flow_id: str = ""
     langflow_ingest_flow_id: str = ""
+    langflow_use_flow_for_ingest: bool = False
 
     # Runtime
     examinations_dir: str = "/app/examinations"
@@ -74,6 +75,7 @@ def get_settings() -> Settings:
         langflow_api_key=os.getenv("LANGFLOW_API_KEY", Settings.langflow_api_key),
         langflow_chat_flow_id=os.getenv("LANGFLOW_CHAT_FLOW_ID", Settings.langflow_chat_flow_id),
         langflow_ingest_flow_id=os.getenv("LANGFLOW_INGEST_FLOW_ID", Settings.langflow_ingest_flow_id),
+        langflow_use_flow_for_ingest=_as_bool("LANGFLOW_USE_FLOW_FOR_INGEST", False),
         examinations_dir=os.getenv("EXAMINATIONS_DIR", Settings.examinations_dir),
         enable_startup_ingest=_as_bool("ENABLE_STARTUP_INGEST", False),
         hybrid_search_enabled=_as_bool("HYBRID_SEARCH_ENABLED", True),

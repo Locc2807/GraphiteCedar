@@ -40,7 +40,7 @@ class Neo4jGraphBuilder(Component):
         DataInput(
             name="bundle_data",
             display_name="Bundle Data",
-            input_types=["Message"],
+            input_types=["JSON"],
             info="Normalized bundle dict from NormalizedBundle component.",
         ),
     ]
