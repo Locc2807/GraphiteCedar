@@ -1,9 +1,10 @@
 """Graph Retriever component - executes predefined Cypher patterns against Neo4j."""
+
 from __future__ import annotations
 
 from lfx.custom import Component
-from lfx.io import HandleInput, IntInput, Output, StrInput
-from lfx.schema import DataFrame
+from lfx.io import HandleInput, Output, StrInput
+from lfx.schema import Data, DataFrame
 
 from config.config import get_settings
 from config.clients import Neo4jClient
@@ -23,13 +24,7 @@ class GraphRetrieverComponent(Component):
             info="QueryAnalysis from Query Analyzer.",
             input_types=["Data"],
             required=True,
-        ),
-        IntInput(
-            name="limit",
-            display_name="Number of results",
-            info="Limit the result",
-            value=20
-        ),
+        )
     ]
 
     outputs = [
@@ -58,7 +53,8 @@ class GraphRetrieverComponent(Component):
 
         patient_ref = raw.get("patient_scope") or ""
         graph_query = raw.get("graph_query", "")
-        limit = self.limit or 20
+        graph_params = raw.get("graph_params", {}) or {}
+        limit = graph_params.get("limit", 20)
 
         settings = get_settings()
         neo4j = Neo4jClient(

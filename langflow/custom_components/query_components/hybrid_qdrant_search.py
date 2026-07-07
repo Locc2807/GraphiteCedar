@@ -115,7 +115,7 @@ class HybridQdrantSearch(Component):
                 use_fp16, device, os.getpid()
             )
             cls._sparse_model = BGEM3FlagModel(
-                "BAAI/bge-m3",
+                os.environ.get("SPARSE_EMBEDDING_MODEL", "BAAI/bge-m3"),
                 use_fp16=use_fp16,
                 device=device,
                 cache_dir=os.environ["HF_HUB_CACHE"],
