@@ -201,7 +201,7 @@ class HybridQdrantSearch(Component):
 
         cls_type = type(self)
         if not hasattr(cls_type, "_qclient") or cls_type._qclient is None:
-            cls_type._qclient = QdrantClient(host=self.host, port=int(self.port))
+            cls_type._qclient = QdrantClient(host=self.host, port=int(self.port), prefer_grpc=True)
         client = cls_type._qclient
         k = int(self.number_of_results or 10)
 

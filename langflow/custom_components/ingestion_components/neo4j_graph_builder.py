@@ -2,22 +2,28 @@
 
 Thin Langflow wrapper around `ingestion.neo4j_mapper.build_graph_projection`
 and `config.clients.Neo4jClient.upsert_patient_graph`.
-Accepts raw file data from Read File, parses + normalizes internally.
+Receives a pre-normalized bundle dict from NormalizedBundle component.
 """
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any
 
 from config.clients import Neo4jClient
 from config.config import get_settings
+from config.models import (
+    DrugItem,
+    ImageReport,
+    LabItem,
+    LabPanel,
+    NormalizedClinicalBundle,
+    NormalizedExam,
+    Prescription,
+)
 from ingestion.neo4j_mapper import build_graph_projection
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data
-from parsing.normalizer import normalize_bundle
-from parsing.parser import parse_clinical_json
 
 logger = logging.getLogger(__name__)
 
@@ -25,17 +31,17 @@ logger = logging.getLogger(__name__)
 class Neo4jGraphBuilder(Component):
     display_name = "Neo4j Graph Builder"
     description = (
-        "Build a Neo4j graph projection from raw clinical JSON file "
-        "and upsert it. Parses + normalizes internally."
+        "Build a Neo4j graph projection from a normalized bundle dict "
+        "and upsert it. Receives pre-normalized data from NormalizedBundle component."
     )
     icon = "network"
 
     inputs = [
         DataInput(
-            name="file_data",
-            display_name="File Data",
+            name="bundle_data",
+            display_name="Bundle Data",
             input_types=["Message"],
-            info="Raw clinical JSON from a built-in Read File component.",
+            info="Normalized bundle dict from NormalizedBundle component.",
         ),
     ]
 
@@ -47,32 +53,54 @@ class Neo4jGraphBuilder(Component):
         ),
     ]
 
-    def _get_bundle(self) -> Any | None:
-        try:
-            payload: Any = self.file_data
-            if isinstance(payload, Data):
-                payload = payload.data.get("text") or payload.data.get("content") or payload.data
+    @staticmethod
+    def _from_dict(data: dict[str, Any]) -> NormalizedClinicalBundle:
+        """Reconstruct NormalizedClinicalBundle from an asdict()-produced dict."""
 
-            if isinstance(payload, (bytes, bytearray)):
-                file_bytes = bytes(payload)
-            elif isinstance(payload, str):
-                file_bytes = payload.encode("utf-8")
-            elif isinstance(payload, dict):
-                file_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            else:
-                file_bytes = str(payload).encode("utf-8")
+        def _exam(d: dict) -> NormalizedExam:
+            return NormalizedExam(**d)
 
-            parsed = parse_clinical_json(file_bytes, "clinical_upload.json")
-            return normalize_bundle(parsed)
-        except Exception:
-            logger.exception("Failed to parse + normalize file data")
-            return None
+        def _image(d: dict) -> ImageReport:
+            return ImageReport(**d)
+
+        def _panel(d: dict) -> LabPanel:
+            return LabPanel(**d)
+
+        def _item(d: dict) -> LabItem:
+            return LabItem(**d)
+
+        def _rx(d: dict) -> Prescription:
+            return Prescription(**d)
+
+        def _drug(d: dict) -> DrugItem:
+            return DrugItem(**d)
+
+        return NormalizedClinicalBundle(
+            patient_ref_code=data["patient_ref_code"],
+            examinations=[_exam(e) for e in data.get("examinations", [])],
+            image_reports=[_image(r) for r in data.get("image_reports", [])],
+            lab_panels=[_panel(p) for p in data.get("lab_panels", [])],
+            lab_items=[_item(i) for i in data.get("lab_items", [])],
+            prescriptions=[_rx(p) for p in data.get("prescriptions", [])],
+            drug_items=[_drug(d) for d in data.get("drug_items", [])],
+        )
 
     def build_graph(self) -> Data:
-        bundle = self._get_bundle()
-        if bundle is None:
+        raw = self.bundle_data
+        if isinstance(raw, Data):
+            bundle_dict: dict[str, Any] | None = raw.data.get("bundle")
+        else:
+            bundle_dict = None
+
+        if not bundle_dict:
             logger.warning("Neo4j graph builder received an empty bundle.")
             return Data(data={"nodes": 0, "relationships": 0, "warning": "empty bundle"})
+
+        try:
+            bundle = self._from_dict(bundle_dict)
+        except Exception as exc:
+            logger.exception("Failed to reconstruct NormalizedClinicalBundle from dict")
+            return Data(data={"nodes": 0, "relationships": 0, "error": str(exc)})
 
         try:
             graph = build_graph_projection(bundle)

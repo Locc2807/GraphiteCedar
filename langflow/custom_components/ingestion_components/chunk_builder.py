@@ -1,37 +1,54 @@
-"""Clinical chunk builder: turn raw file data into ClinicalChunks.
+"""Clinical chunk builder: turn NormalizedClinicalBundle into searchable chunks.
 
 Thin Langflow wrapper around `ingestion.chunks.build_chunks`.
-Also converts chunks into Qdrant-compatible Data docs for the built-in Qdrant component.
-Parses + normalizes input internally.
+Receives a pre-normalized bundle dict from NormalizedBundle component.
 """
 from __future__ import annotations
 
-import json
 import logging
-from typing import Any
 
+from config.models import (
+    DrugItem,
+    ImageReport,
+    LabItem,
+    LabPanel,
+    NormalizedClinicalBundle,
+    NormalizedExam,
+    Prescription,
+)
 from ingestion.chunks import build_chunks
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data
-from parsing.normalizer import normalize_bundle
-from parsing.parser import parse_clinical_json
 
 logger = logging.getLogger(__name__)
 
 
+def _from_dict(data: dict) -> NormalizedClinicalBundle:
+    """Reconstruct a NormalizedClinicalBundle from the dict produced by asdict()."""
+    return NormalizedClinicalBundle(
+        patient_ref_code=data["patient_ref_code"],
+        examinations=[NormalizedExam(**e) for e in data.get("examinations", [])],
+        image_reports=[ImageReport(**r) for r in data.get("image_reports", [])],
+        lab_panels=[LabPanel(**p) for p in data.get("lab_panels", [])],
+        lab_items=[LabItem(**i) for i in data.get("lab_items", [])],
+        prescriptions=[Prescription(**p) for p in data.get("prescriptions", [])],
+        drug_items=[DrugItem(**d) for d in data.get("drug_items", [])],
+    )
+
+
 class ChunkBuilder(Component):
     display_name = "Chunk Builder"
-    description = "Build searchable chunks from raw file data. Parses + normalizes internally."
+    description = "Build searchable chunks from a pre-normalized clinical bundle."
     icon = "layers"
     group_outputs = True
 
     inputs = [
         DataInput(
-            name="file_data",
-            display_name="File Data",
+            name="bundle_data",
+            display_name="Bundle Data",
             input_types=["Message"],
-            info="Raw clinical JSON from a built-in Read File component.",
+            info="Normalized clinical bundle from NormalizedBundle component.",
         ),
     ]
 
@@ -43,37 +60,30 @@ class ChunkBuilder(Component):
         )
     ]
 
-    def _get_bundle(self) -> Any | None:
-        try:
-            payload: Any = self.file_data
-            if isinstance(payload, Data):
-                payload = payload.data.get("text") or payload.data.get("content") or payload.data
-
-            if isinstance(payload, (bytes, bytearray)):
-                file_bytes = bytes(payload)
-            elif isinstance(payload, str):
-                file_bytes = payload.encode("utf-8")
-            elif isinstance(payload, dict):
-                file_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            else:
-                file_bytes = str(payload).encode("utf-8")
-
-            parsed = parse_clinical_json(file_bytes, "clinical_upload.json")
-            return normalize_bundle(parsed)
-        except Exception:
-            logger.exception("Failed to parse + normalize file data")
-            return None
-
     def build_chunks(self) -> list[Data]:
         """Return chunks as a list of Data, one per chunk.
+
+        Receives a pre-normalized bundle dict (from NormalizedBundle via asdict),
+        reconstructs the typed dataclass, then delegates to ingestion.chunks.build_chunks.
 
         Each Data uses 'text' as the text_key so QdrantVectorStoreComponent's
         `to_lc_document()` maps it to Langchain Document.page_content and
         the remaining fields become metadata (all string-coerced, JSON-safe).
         """
-        bundle = self._get_bundle()
-        if bundle is None:
-            logger.warning("Chunk builder received an empty bundle.")
+        try:
+            bundle_dict = self.bundle_data.data["bundle"]
+        except (AttributeError, KeyError, TypeError):
+            logger.exception("bundle_data missing or malformed — expected Data with bundle key")
+            return []
+
+        if not isinstance(bundle_dict, dict):
+            logger.warning("bundle_data['bundle'] is not a dict, got %s", type(bundle_dict).__name__)
+            return []
+
+        try:
+            bundle = _from_dict(bundle_dict)
+        except Exception:
+            logger.exception("Failed to reconstruct NormalizedClinicalBundle from dict")
             return []
 
         try:

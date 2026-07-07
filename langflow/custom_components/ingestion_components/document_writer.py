@@ -1,8 +1,8 @@
 """Document writer: persist raw JSON + normalized bundle to PostgreSQL.
 
 Thin Langflow wrapper around `ingestion.postgres_repo.PostgresRepository`.
-Accepts raw input from a built-in Read File component and handles
-JSON parsing + normalization internally.
+Accepts a pre-parsed bundle from NormalizedBundleOutput and raw file data
+from a Read File component (for SHA/file_ref_code computation).
 """
 from __future__ import annotations
 
@@ -12,12 +12,19 @@ import logging
 from typing import Any
 
 from config.config import get_settings
+from config.models import (
+    DrugItem,
+    ImageReport,
+    LabItem,
+    LabPanel,
+    NormalizedClinicalBundle,
+    NormalizedExam,
+    Prescription,
+)
 from ingestion.postgres_repo import PostgresRepository
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data
-from parsing.normalizer import normalize_bundle
-from parsing.parser import parse_clinical_json
 
 logger = logging.getLogger(__name__)
 
@@ -26,16 +33,23 @@ class DocumentWriter(Component):
     display_name = "Document Writer"
     description = (
         "Persist raw JSON artifact and normalized bundle to PostgreSQL. "
-        "Accepts raw input from Read File."
+        "Accepts a pre-parsed bundle from NormalizedBundleOutput and raw "
+        "file data from a Read File component (for SHA/file_ref_code)."
     )
     icon = "file-text"
 
     inputs = [
         DataInput(
+            name="bundle_data",
+            display_name="Bundle Data",
+            input_types=["Message"],
+            info="Normalized bundle output from NormalizedBundleOutput component.",
+        ),
+        DataInput(
             name="file_data",
             display_name="File Data",
             input_types=["Message"],
-            info="Raw clinical JSON from a built-in Read File component.",
+            info="Raw clinical JSON from a built-in Read File component (for SHA/file_ref_code).",
         ),
     ]
 
@@ -65,16 +79,31 @@ class DocumentWriter(Component):
         filename = getattr(self, "filename", None) or "clinical_upload.json"
         return file_bytes, filename
 
+    @staticmethod
+    def _bundle_from_dict(data: dict) -> NormalizedClinicalBundle:
+        """Reconstruct a NormalizedClinicalBundle from the dict produced by asdict()."""
+        return NormalizedClinicalBundle(
+            patient_ref_code=data["patient_ref_code"],
+            examinations=[NormalizedExam(**e) for e in data.get("examinations", [])],
+            image_reports=[ImageReport(**r) for r in data.get("image_reports", [])],
+            lab_panels=[LabPanel(**p) for p in data.get("lab_panels", [])],
+            lab_items=[LabItem(**i) for i in data.get("lab_items", [])],
+            prescriptions=[Prescription(**p) for p in data.get("prescriptions", [])],
+            drug_items=[DrugItem(**d) for d in data.get("drug_items", [])],
+        )
+
     def write(self) -> Data:
+        # Read pre-parsed bundle from NormalizedBundleOutput
+        bundle_dict: dict[str, Any] = self.bundle_data.data["bundle"]
+        patient_ref_code = self.bundle_data.data.get("patient_ref_code") or None
+        bundle = self._bundle_from_dict(bundle_dict)
+
+        # Compute SHA from raw file bytes (for file_ref_code + save_raw_file)
         file_bytes, filename = self._extract_bytes()
         content_sha = hashlib.sha256(file_bytes).hexdigest()
         file_ref_code = f"FILE:{content_sha[:16]}"
 
-        parsed = parse_clinical_json(file_bytes, filename)
-        bundle = normalize_bundle(parsed)
-
-        patient_ref_code = bundle.patient_ref_code or None
-        raw_json = getattr(parsed, "raw_json", None) or file_bytes.decode("utf-8", errors="replace")
+        raw_json = json.dumps(bundle_dict, ensure_ascii=False)
 
         settings = get_settings()
 
