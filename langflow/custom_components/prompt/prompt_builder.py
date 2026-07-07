@@ -10,7 +10,7 @@ import json
 
 from lfx.custom import Component
 from lfx.io import HandleInput, MessageInput, MessageTextInput, Output
-from lfx.schema import Message
+from lfx.schema import Message, Data
 
 
 class PromptBuilderComponent(Component):
@@ -18,7 +18,7 @@ class PromptBuilderComponent(Component):
     description = (
         "Builds system prompt by intent. Connect PromptTemplate outputs "
         "to the 'Intent Prompts' list. "
-        "Output format: template + intent prompt + fused_context}."
+        "Output format: template + intent prompt + fused_context."
     )
     icon = "filter-alt"
     name = "PromptBuilderComponent"
@@ -52,13 +52,7 @@ class PromptBuilderComponent(Component):
         HandleInput(
             name="intent_prompts",
             display_name="Intent Prompts",
-            info=(
-                "Connected PromptTemplate outputs, one per intent. "
-                "The Message.sender field must match the intent name "
-                "(e.g. 'medication_guidance', 'lab_explanation')."
-            ),
-            input_types=["Message"],
-            is_list=True,
+            input_types=["JSON"],
             required=False,
         ),
     ]
@@ -95,39 +89,46 @@ class PromptBuilderComponent(Component):
             return v.text or ""
         return str(v) if v else ""
 
-    def _extract_prompt_text(self, prompt_val) -> dict:
-        """Extract text from Message / Data / str port value."""
+    def _extract_prompt_dict(self, prompt_val) -> dict:
+        """Extract dictionary from Message / Data / str port value."""
         if prompt_val is None:
             return {}
-        if hasattr(prompt_val, "data") and isinstance(prompt_val.data, dict):
-            return prompt_val.data
-        if isinstance(prompt_val, list) and prompt_val:
+
+        # unwrap list
+        if isinstance(prompt_val, list):
+            if not prompt_val:
+                return {}
             prompt_val = prompt_val[0]
+
+        # JSON string
         if isinstance(prompt_val, str):
-            return dict(json.loads(prompt_val))
-        return dict(json.loads(prompt_val.data)) if hasattr(prompt_val, "data") else {}
+            return json.loads(prompt_val)
+
+        # Data object
+        if isinstance(prompt_val, Data) and hasattr(prompt_val, "data"):
+            data = prompt_val.data
+            if isinstance(data, dict):
+                return data
+            if isinstance(data, str):
+                return json.loads(data)
+
+        return {}
 
     # -- core logic --------------------------------------------------------
 
     def build_system_prompt(self) -> Message:
         analysis = self._get_analysis_dict()
 
-        # Always include base prompt as the base
         template_text = self.base_prompt or ""
-
-        # ContextFusion already formatted plain-text context — use as-is
         context_text = self._get_fused_context_text()
-
-        # Collect all intent prompts into JSON dict: {"intent_name": "prompt_text"}
-        intent_dict = self._extract_prompt_text(self.intent_prompts) if self.intent_prompts else {}
+        intent_dict = self._extract_prompt_dict(self.intent_prompts) if self.intent_prompts else {}
 
         # Concatenate: template + fused context + intent prompts JSON
-        parts: list[str] = ["=== Base Prompt ===", template_text]
+        parts: list[str] = [template_text]
 
         if intent_dict:
-            parts.append("=== Intent Prompts ===")
             intent = analysis.get("intent_classification", "general")
-            intent_prompt = intent_dict.get(intent) or next(iter(intent_dict.values()), "")
+            intent_prompt = intent_dict.get(intent) or ""
             parts.append(intent_prompt)
 
         if context_text:
