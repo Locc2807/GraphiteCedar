@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import time
 from typing import Any
@@ -114,7 +115,10 @@ def main() -> None:
     t0 = time.monotonic()
     from FlagEmbedding import BGEM3FlagModel
 
-    model = BGEM3FlagModel("BAAI/bge-m3", use_fp16=True)
+    model = BGEM3FlagModel(
+        os.environ.get("SPARSE_EMBEDDING_MODEL", "BAAI/bge-m3"),
+        use_fp16=True,
+    )
     logger.info("Model loaded in %.1fs", time.monotonic() - t0)
 
     # 5. Batch encode sparse vectors

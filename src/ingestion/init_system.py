@@ -66,13 +66,13 @@ def initialize_system(
 
     # 3 + 4. Qdrant collection + payload indexes
     # Detect the real embedding dimension when possible; fall back to the
-    # configured dimension (1024 for BGE-m3) so init works offline.
+    # configured dimension.
     vector_size = settings.embedding_dimension
     try:
         embeddings = OpenAIEmbeddings(
             model=settings.embedding_model,
             base_url=settings.embedding_base_url,
-            api_key=settings.embedding_api_key,
+            api_key=settings.embedding_api_key
         )
         test_embedding = embeddings.embed_query("dimension probe")
         vector_size = len(test_embedding)

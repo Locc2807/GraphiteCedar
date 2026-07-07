@@ -24,14 +24,14 @@ class Settings:
     openai_api_key: str = "placeholder"
     openai_model: str = "langflow"
 
-    # Embedding (BGE-m3 via NVIDIA)
-    embedding_base_url: str = "https://integrate.api.nvidia.com/v1/embeddings"
+    # Embedding (OpenAI-compatible endpoint; model + dim set via env)
+    embedding_base_url: str = "https://integrate.api.nvidia.com/v1"
     embedding_api_key: str = "placeholder"
-    embedding_model: str = "BAAI/bge-m3"
-    embedding_dimension: int = 1024
+    embedding_model: str = "nvidia/nv-embed-v1"
+    embedding_dimension: int = 4096
 
     # Reranker (NVIDIA)
-    reranker_base_url: str = "https://integrate.api.nvidia.com/v1/embeddings"
+    reranker_base_url: str = "https://integrate.api.nvidia.com/v1"
     reranker_api_key: str = "placeholder"
     reranker_model: str = "nvidia/llama-nemotron-rerank-1b-v2"
 
