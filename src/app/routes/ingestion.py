@@ -8,7 +8,9 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
+from config.config import Settings
 from ingestion.service import IngestionService
+from langflow_sdk import Client as LangflowClient
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +28,30 @@ def _get_service(request: Request) -> IngestionService:
 async def upload_file(
     request: Request, file: UploadFile = File(...)
 ) -> dict[str, Any]:
-    service = _get_service(request)
+    settings: Settings = request.app.state.settings
 
     try:
         content_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(400, f"Failed to read file: {str(exc)}") from exc
+
+    if settings.langflow_use_flow_for_ingest and settings.langflow_ingest_flow_id:
+        langflow_client: LangflowClient = request.app.state.langflow_client
+        if langflow_client is None:
+            raise HTTPException(503, "Langflow client unavailable")
+        try:
+            result = langflow_client.run(
+                settings.langflow_ingest_flow_id,
+                input_value=content_bytes.decode("utf-8", errors="replace"),
+                tweaks={},
+            )
+            return result.model_dump(mode="json")
+        except Exception as exc:
+            raise HTTPException(502, f"Langflow ingest failed: {str(exc)}") from exc
+
+    # Fallback: Python-direct ingestion
+    service = _get_service(request)
+    try:
         result = service.ingest_file(
             content_bytes, file.filename or "upload.json"
         )
