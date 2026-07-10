@@ -68,6 +68,32 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                 overview,
             )
         )
+        # Per-field chunks to match the prompt's vector_filter.chunk_type
+        # vocabulary (exam_diagnosis, exam_summary, exam_medical_history,
+        # exam_pathological, exam_note, exam_note_other).
+        field_to_chunk_type = [
+            ("diagnose", "exam_diagnosis"),
+            ("summary", "exam_summary"),
+            ("medical_history", "exam_medical_history"),
+            ("pathological", "exam_pathological"),
+            ("note", "exam_note"),
+        ]
+        for field, chunk_type in field_to_chunk_type:
+            value = (raw.get(field) or "").strip()
+            if not value:
+                continue
+            chunks.append(
+                _chunk(
+                    chunk_type,
+                    exam.patient_ref_code,
+                    exam.examination_ref_code,
+                    "examination",
+                    exam.examination_ref_code,
+                    None,
+                    exam.date_of_examination,
+                    value,
+                )
+            )
         if narrative:
             chunks.append(
                 _chunk(
@@ -127,7 +153,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
         text = f"Imaging {report.image_analyse_ref_code} {report.request or ''}: {report.summary or ''}"
         chunks.append(
             _chunk(
-                "imaging_report",
+                "image_report",
                 bundle.patient_ref_code,
                 report.examination_ref_code,
                 "image_analyse",
@@ -173,5 +199,18 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                     item_text,
                 )
             )
+            if item.uses and item.uses.strip():
+                chunks.append(
+                    _chunk(
+                        "drug_uses",
+                        bundle.patient_ref_code,
+                        item.examination_ref_code,
+                        "drug_item",
+                        item.drug_item_ref_code,
+                        item.drug_ref_code,
+                        None,
+                        f"Usage instruction for {item.supplies_name}: {item.uses.strip()}",
+                    )
+                )
 
     return chunks

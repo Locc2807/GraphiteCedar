@@ -1,17 +1,41 @@
 """Build a Neo4j graph projection from a NormalizedClinicalBundle.
 
-Labels and relationships match schemas/neo4j_schema.cypher exactly:
-    Patient, Examination, ImagingReport, LabPanel, LabResult,
-    Prescription, Medication
-    HAS_EXAMINATION, HAS_IMAGING_REPORT, HAS_LAB_PANEL, HAS_RESULT,
-    HAS_PRESCRIPTION, HAS_MEDICATION, NEXT_EXAMINATION
+Two projections are exposed:
+
+- ``build_graph_projection`` produces the **patient graph** (labels and
+  relationships matching the documented patient-graph subset of
+  ``schemas/neo4j_schema.cypher``): Patient, Examination, ImagingReport,
+  LabPanel, LabResult, Prescription, Medication + HAS_EXAMINATION,
+  HAS_IMAGING_REPORT, HAS_LAB_PANEL, HAS_RESULT, HAS_PRESCRIPTION,
+  HAS_MEDICATION, NEXT_EXAMINATION.
+
+- ``build_knowledge_projection`` produces the **medical knowledge graph
+  (MKG)** alongside the **cross-graph edges** that link the patient graph
+  to the MKG: Drug, Disease, Symptom, LabMarker nodes, plus IS_DRUG,
+  HAS_DIAGNOSIS, IS_MARKER, PRESENTS_SYMPTOM edges.  MKG nodes are keyed
+  by deterministic SHA-256 entity keys derived from the canonical name,
+  matching the scheme used by ``entity_detector._entity_key`` so the same
+  row in PostgreSQL ``knowledge_registry`` can be looked up by the same
+  key.
+
+Both projections return the same ``GraphProjection`` dataclass and are
+intended to be persisted in two passes via ``Neo4jClient.upsert_*``.
 """
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from typing import Any
 
 from config.models import NormalizedClinicalBundle
+
+# Symptom keyword list is kept in entity_detector and re-imported here so
+# the MKG projection sees exactly the same symptoms the entity detector
+# recorded.  Imported lazily to avoid an import cycle.
+def _symptom_keywords() -> tuple[str, ...]:
+    from ingestion.entity_detector import _SYMPTOM_KEYWORDS
+
+    return _SYMPTOM_KEYWORDS
 
 
 @dataclass
@@ -152,5 +176,72 @@ def build_graph_projection(
                     second.examination_ref_code,
                 )
             )
+
+    return graph
+
+def _clean(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split()).strip()
+
+def _entity_key(canonical_name: str) -> str:
+    return hashlib.sha256(canonical_name.encode("utf-8")).hexdigest()
+
+def build_knowledge_projection(
+    bundle: NormalizedClinicalBundle,
+) -> GraphProjection:
+    """Project extracted entities into the Medical Knowledge Graph + cross links."""
+    graph = GraphProjection()
+    seen_mkg_keys: set[str] = set()
+
+    def _ensure_node(label: str, key_field: str, canonical_name: str) -> str:
+        key = _entity_key(canonical_name.lower())
+        if key not in seen_mkg_keys:
+            graph.nodes.append(
+                _node(label, **{key_field: key, "name": canonical_name})
+            )
+            seen_mkg_keys.add(key)
+        return key
+
+    # Diseases + HAS_DIAGNOSIS
+    for exam in bundle.examinations:
+        diagnose = _clean(exam.raw_payload.get("diagnose"))
+        if diagnose:
+            d_key = _ensure_node("Disease", "disease_key", diagnose)
+            graph.relationships.append(
+                _rel(exam.examination_ref_code, "HAS_DIAGNOSIS", d_key)
+            )
+
+    # Drugs + IS_DRUG
+    for item in bundle.drug_items:
+        name = _clean(item.canonical_drug_name or item.supplies_name or item.supplies_code)
+        if name:
+            dr_key = _ensure_node("Drug", "drug_key", name)
+            graph.relationships.append(
+                _rel(item.drug_item_ref_code, "IS_DRUG", dr_key)
+            )
+
+    # LabMarkers + IS_MARKER
+    for item in bundle.lab_items:
+        name = _clean(item.canonical_name)
+        if name:
+            lm_key = _ensure_node("LabMarker", "lab_marker_key", name)
+            graph.relationships.append(
+                _rel(item.test_item_ref_code, "IS_MARKER", lm_key)
+            )
+
+    # Symptoms + PRESENTS_SYMPTOM
+    keywords = _symptom_keywords()
+    for exam in bundle.examinations:
+        raw = exam.raw_payload
+        text = f"{_clean(raw.get('summary'))} {_clean(raw.get('pathological'))}".lower()
+        if not text:
+            continue
+        for keyword in keywords:
+            if keyword in text:
+                s_key = _ensure_node("Symptom", "symptom_key", keyword)
+                graph.relationships.append(
+                    _rel(exam.examination_ref_code, "PRESENTS_SYMPTOM", s_key)
+                )
 
     return graph

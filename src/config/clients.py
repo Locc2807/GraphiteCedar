@@ -167,8 +167,24 @@ class Neo4jClient:
     KNOWLEDGE_RELS = {
         "TREATS", "CONTRAINDICATED_FOR", "INTERACTS_WITH",
         "CAUSES", "HAS_LAB_MARKER", "RECOMMENDS", "IS_A",
-        "IS_DRUG", "IS_MARKER", "HAS_DIAGNOSIS",
+        "IS_DRUG", "IS_MARKER", "HAS_DIAGNOSIS", "PRESENTS_SYMPTOM",
     }
+    # Per-label MERGE key property for MKG nodes.
+    KNOWLEDGE_NODE_KEYS = {
+        "Drug": "drug_key",
+        "Disease": "disease_key",
+        "Symptom": "symptom_key",
+        "LabMarker": "lab_marker_key",
+        "Guideline": "guideline_key",
+    }
+    # Cross-graph edge dispatch: source label, source key, target label, target key.
+    CROSS_EDGE_DISPATCH = {
+        "IS_DRUG": ("Medication", "drug_item_ref_code", "Drug", "drug_key"),
+        "HAS_DIAGNOSIS": ("Examination", "examination_ref_code", "Disease", "disease_key"),
+        "IS_MARKER": ("LabResult", "test_item_ref_code", "LabMarker", "lab_marker_key"),
+        "PRESENTS_SYMPTOM": ("Examination", "examination_ref_code", "Symptom", "symptom_key"),
+    }
+    ALL_RELS = PATIENT_RELS | KNOWLEDGE_RELS
 
     def __init__(self, uri: str, user: str, password: str):
         self.uri = uri
@@ -217,6 +233,58 @@ class Neo4jClient:
                     start=rel["start_ref"],
                     end=rel["end_ref"],
                 )
+
+    def upsert_knowledge_graph(self, nodes: list[dict], relationships: list[dict]) -> int:
+        """Upsert MKG nodes and cross-graph edges.
+
+        Nodes are MERGEd on their per-label natural key (e.g. Drug → drug_key,
+        Disease → disease_key).  Relationship types are validated against
+        ``PATIENT_RELS | KNOWLEDGE_RELS`` before execution.
+
+        Returns the number of edges upserted.
+        """
+        edge_count = 0
+        with self.driver.session() as session:
+            for node in nodes:
+                label = node["label"]
+                props = node["properties"]
+                key_field = self.KNOWLEDGE_NODE_KEYS.get(label, "ref_code")
+                key_value = props.get(key_field)
+                if key_value is None:
+                    continue
+                session.run(
+                    f"MERGE (n:{label} {{{key_field}: $key_value}}) SET n += $props",
+                    key_value=key_value,
+                    props=props,
+                )
+            for rel in relationships:
+                rel_type = rel["type"]
+                if rel_type not in self.ALL_RELS:
+                    continue  # skip unknown types
+                dispatch = self.CROSS_EDGE_DISPATCH.get(rel_type)
+                if dispatch is not None:
+                    src_label, src_key_fld, tgt_label, tgt_key_fld = dispatch
+                    session.run(
+                        "MATCH (a:{src_label} {{{src_key}: $start}}) "
+                        "MATCH (b:{tgt_label} {{{tgt_key}: $end}}) "
+                        "MERGE (a)-[:{rel_type}]->(b)".format(  # rel type must be literal in Cypher
+                            src_label=src_label, src_key=src_key_fld,
+                            tgt_label=tgt_label, tgt_key=tgt_key_fld,
+                            rel_type=rel_type,
+                        ),
+                        start=rel["start_ref"],
+                        end=rel["end_ref"],
+                    )
+                else:
+                    # Generic patient-graph style: a(start_ref)-->(b(end_ref))
+                    session.run(
+                        "MATCH (a {{ref_code: $start}}) MATCH (b {{ref_code: $end}}) "
+                        "MERGE (a)-[:{rel_type}]->(b)".format(rel_type=rel_type),
+                        start=rel["start_ref"],
+                        end=rel["end_ref"],
+                    )
+                edge_count += 1
+        return edge_count
 
     def execute_query(self, cypher: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         with self.driver.session() as session:

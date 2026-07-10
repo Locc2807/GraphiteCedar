@@ -35,6 +35,11 @@ class Settings:
     reranker_api_key: str = "placeholder"
     reranker_model: str = "nvidia/llama-nemotron-rerank-1b-v2"
 
+    # Knowledge Graph & Ontology
+    rxnav_url: str = "https://rxnav.nlm.nih.gov/REST"
+    clinical_tables_url: str = "https://clinicaltables.nlm.nih.gov/api"
+    knowledge_graph_enabled: bool = False
+
     # Langflow
     langflow_url: str = "http://langflow:7860"
     langflow_api_key: str = ""
@@ -71,6 +76,9 @@ def get_settings() -> Settings:
         reranker_base_url=os.getenv("RERANKER_BASE_URL", Settings.reranker_base_url),
         reranker_api_key=os.getenv("RERANKER_API_KEY", Settings.reranker_api_key),
         reranker_model=os.getenv("RERANKER_MODEL", Settings.reranker_model),
+        rxnav_url=os.getenv("RXNAV_URL", Settings.rxnav_url),
+        clinical_tables_url=os.getenv("CLINICAL_TABLES_URL", Settings.clinical_tables_url),
+        knowledge_graph_enabled=_as_bool("KNOWLEDGE_GRAPH_ENABLED", False),
         langflow_url=os.getenv("LANGFLOW_URL", Settings.langflow_url),
         langflow_api_key=os.getenv("LANGFLOW_API_KEY", Settings.langflow_api_key),
         langflow_chat_flow_id=os.getenv("LANGFLOW_CHAT_FLOW_ID", Settings.langflow_chat_flow_id),

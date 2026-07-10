@@ -12,7 +12,7 @@ router = APIRouter()
 
 @router.post("/api/v1/chat/query")
 def chat_query(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
-    langflow = getattr(request.app.state, "langflow_client", None)
+    langflow = getattr(requeswt.app.state, "langflow_client", None)
     settings = request.app.state.settings
     if not settings.langflow_chat_flow_id:
         raise HTTPException(
