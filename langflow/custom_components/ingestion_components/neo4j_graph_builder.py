@@ -20,7 +20,7 @@ from config.models import (
     NormalizedExam,
     Prescription,
 )
-from ingestion.neo4j_mapper import build_graph_projection
+from ingestion.neo4j_mapper import build_graph_projection, build_knowledge_projection
 from lfx.custom import Component
 from lfx.io import DataInput, Output
 from lfx.schema import Data
@@ -103,22 +103,35 @@ class Neo4jGraphBuilder(Component):
             return Data(data={"nodes": 0, "relationships": 0, "error": str(exc)})
 
         try:
-            graph = build_graph_projection(bundle)
+            patient_graph = build_graph_projection(bundle)
         except Exception as exc:
             logger.exception("build_graph_projection failed")
             return Data(data={"nodes": 0, "relationships": 0, "error": str(exc)})
+
+        try:
+            knowledge_graph = build_knowledge_projection(bundle)
+        except Exception as exc:
+            logger.exception("build_knowledge_projection failed")
+            knowledge_graph = None
 
         settings = get_settings()
         client = Neo4jClient(settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password)
 
         try:
-            client.upsert_patient_graph(graph.nodes, graph.relationships)
+            client.upsert_patient_graph(patient_graph.nodes, patient_graph.relationships)
+            knowledge_edges = 0
+            if knowledge_graph is not None and knowledge_graph.nodes:
+                knowledge_edges = client.upsert_knowledge_graph(
+                    knowledge_graph.nodes, knowledge_graph.relationships
+                )
         except Exception as exc:
-            logger.exception("Neo4j upsert_patient_graph failed")
+            logger.exception("Neo4j upsert failed")
             return Data(
                 data={
-                    "nodes": len(graph.nodes),
-                    "relationships": len(graph.relationships),
+                    "patient_nodes": len(patient_graph.nodes),
+                    "patient_relationships": len(patient_graph.relationships),
+                    "knowledge_nodes": len(knowledge_graph.nodes) if knowledge_graph else 0,
+                    "knowledge_relationships": 0,
                     "error": str(exc),
                 }
             )
@@ -127,8 +140,10 @@ class Neo4jGraphBuilder(Component):
 
         return Data(
             data={
-                "nodes": len(graph.nodes),
-                "relationships": len(graph.relationships),
+                "patient_nodes": len(patient_graph.nodes),
+                "patient_relationships": len(patient_graph.relationships),
+                "knowledge_nodes": len(knowledge_graph.nodes) if knowledge_graph else 0,
+                "knowledge_relationships": knowledge_edges if knowledge_graph else 0,
                 "patient_ref_code": bundle.patient_ref_code,
             }
         )
