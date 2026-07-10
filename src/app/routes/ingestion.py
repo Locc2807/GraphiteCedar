@@ -6,11 +6,11 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from config.config import Settings
 from ingestion.service import IngestionService
-from langflow_sdk import Client as LangflowClient
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +22,13 @@ def _get_service(request: Request) -> IngestionService:
     if service is None:
         raise HTTPException(503, "ingestion service unavailable")
     return service
+
+
+def _get_langflow(request: Request):
+    langflow = getattr(request.app.state, "langflow_client", None)
+    if langflow is None:
+        raise HTTPException(503, "Langflow service unavailable")
+    return langflow
 
 
 @router.post("/api/v1/files/upload", status_code=202)
@@ -36,18 +43,24 @@ async def upload_file(
         raise HTTPException(400, f"Failed to read file: {str(exc)}") from exc
 
     if settings.langflow_use_flow_for_ingest and settings.langflow_ingest_flow_id:
-        langflow_client: LangflowClient = request.app.state.langflow_client
-        if langflow_client is None:
-            raise HTTPException(503, "Langflow client unavailable")
+        langflow = _get_langflow(request)
+        # Always pass bytes as a UTF-8 string fallback — the ingest flow
+        # typically has a ChatInput node wired to a parser; for binary/file
+        # ingestion, prefer the in-process IngestionService path.
         try:
-            result = langflow_client.run(
+            result = langflow.run(
                 settings.langflow_ingest_flow_id,
                 input_value=content_bytes.decode("utf-8", errors="replace"),
                 tweaks={},
             )
             return result.model_dump(mode="json")
-        except Exception as exc:
-            raise HTTPException(502, f"Langflow ingest failed: {str(exc)}") from exc
+        except httpx.HTTPStatusError as exc:
+            raise HTTPException(
+                502,
+                f"Langflow ingest API error: HTTP {exc.response.status_code}",
+            ) from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(503, f"Langflow unreachable: {str(exc)}") from exc
 
     # Fallback: Python-direct ingestion
     service = _get_service(request)

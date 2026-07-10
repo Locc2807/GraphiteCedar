@@ -37,18 +37,12 @@ class NormalizedExam:
     blood_pressure_raw: str | None
     systolic: int | None
     diastolic: int | None
-    heart_rate_raw: str | None
-    heart_rate_num: float | None
-    temperature_raw: str | None
-    temperature_num: float | None
-    breathing_rate_raw: str | None
-    breathing_rate_num: float | None
-    weight_raw: str | None
-    weight_num: float | None
-    height_raw: str | None
-    height_num: float | None
-    bmi_raw: str | None
-    bmi_num: float | None
+    heart_rate: str | None
+    temperature: str | None
+    breathing_rate: str | None
+    weight: str | None
+    height: str | None
+    bmi: str | None
     raw_payload: dict[str, Any]
 
 
@@ -61,14 +55,17 @@ class ImageReport:
     action_name: str | None
     request: str | None
     summary: str | None
+    image_links: list[Any] = field(default_factory=list)
 
 
 @dataclass
 class LabPanel:
     test_ref_code: str
     examination_ref_code: str
-    action_code: str | None
-    action_name: str | None
+    test_code: str | None = None
+    examination_code: str | None = None
+    action_code: str | None = None
+    action_name: str | None = None
 
 
 @dataclass
@@ -80,10 +77,9 @@ class LabItem:
     action_code: str | None
     action_name: str | None
     canonical_name: str
-    result_raw: str | None
-    result_num: float | None
+    result: str | None
     unit: str | None
-    normal_value_raw: str | None
+    normal_value: str | None
 
 
 @dataclass
@@ -104,8 +100,7 @@ class DrugItem:
     supplies_code: str | None
     supplies_name: str | None
     canonical_drug_name: str
-    quantity_raw: str | None
-    quantity_num: float | None
+    quantity: str | None
     uses: str | None
 
 

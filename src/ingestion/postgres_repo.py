@@ -214,12 +214,12 @@ class PostgresRepository:
                         raw.get("note"),
                         exam.systolic,
                         exam.diastolic,
-                        exam.heart_rate_raw,
-                        exam.temperature_raw,
-                        exam.breathing_rate_raw,
-                        exam.weight_raw,
-                        exam.height_raw,
-                        exam.bmi_raw,
+                        exam.heart_rate,
+                        exam.temperature,
+                        exam.breathing_rate,
+                        exam.weight,
+                        exam.height,
+                        exam.bmi,
                         raw.get("examined_by"),
                         raw.get("examined_by_name"),
                         raw.get("site_code"),
@@ -255,7 +255,7 @@ class PostgresRepository:
                         report.action_name,
                         report.request,
                         report.summary,
-                        json.dumps([]),
+                        json.dumps(list(report.image_links or [])),
                     ),
                 )
 
@@ -271,6 +271,8 @@ class PostgresRepository:
                     )
                     ON CONFLICT (test_ref_code) DO UPDATE SET
                         examination_ref_code = EXCLUDED.examination_ref_code,
+                        test_code = EXCLUDED.test_code,
+                        examination_code = EXCLUDED.examination_code,
                         action_code = EXCLUDED.action_code,
                         action_name = EXCLUDED.action_name,
                         updated_at = now()
@@ -278,8 +280,8 @@ class PostgresRepository:
                     (
                         panel.test_ref_code,
                         panel.examination_ref_code,
-                        None,
-                        None,
+                        panel.test_code,
+                        panel.examination_code,
                         panel.action_code,
                         panel.action_name,
                     ),
@@ -314,9 +316,9 @@ class PostgresRepository:
                         item.action_code,
                         item.action_name,
                         item.canonical_name,
-                        item.result_raw,
+                        item.result,
                         item.unit,
-                        item.normal_value_raw,
+                        item.normal_value,
                     ),
                 )
 
@@ -371,7 +373,7 @@ class PostgresRepository:
                         item.supplies_code,
                         item.supplies_name,
                         item.canonical_drug_name,
-                        item.quantity_raw,
+                        item.quantity,
                         item.uses,
                     ),
                 )

@@ -54,7 +54,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
             ]
             if raw.get(field)
         )
-        vitals = f"BP={exam.blood_pressure_raw}; BMI={exam.bmi_raw}; weight={exam.weight_raw}; height={exam.height_raw}"
+        vitals = f"BP={exam.blood_pressure_raw}; BMI={exam.bmi}; weight={exam.weight}; height={exam.height}"
         overview = f"Encounter {exam.examination_ref_code} for patient {exam.patient_ref_code} on {exam.date_of_examination}. {narrative}. {vitals}"
         chunks.append(
             _chunk(
@@ -85,7 +85,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
     for panel in bundle.lab_panels:
         items = items_by_panel.get(panel.test_ref_code, [])
         item_lines = [
-            f"{item.action_name or item.action_code}: {item.result_raw} {item.unit or ''} (normal {item.normal_value_raw or 'unknown'})"
+            f"{item.action_name or item.action_code}: {item.result} {item.unit or ''} (normal {item.normal_value or 'unknown'})"
             for item in items
         ]
         text = (
@@ -107,8 +107,8 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
         # Embed ALL lab items (not just abnormal) for accuracy-first retrieval
         for item in items:
             item_text = (
-                f"Lab result {item.canonical_name}: {item.result_raw} {item.unit or ''}; "
-                f"normal range {item.normal_value_raw or 'unknown'}"
+                f"Lab result {item.canonical_name}: {item.result} {item.unit or ''}; "
+                f"normal range {item.normal_value or 'unknown'}"
             )
             chunks.append(
                 _chunk(
@@ -144,7 +144,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
     for rx in bundle.prescriptions:
         items = drug_items_by_rx.get(rx.drug_ref_code, [])
         text = f"Prescription {rx.drug_ref_code}: {rx.notes or ''}; " + "; ".join(
-            f"{item.supplies_name}: {item.quantity_raw} {item.unit_name or ''} {item.uses or ''}"
+            f"{item.supplies_name}: {item.quantity} {item.unit_name or ''} {item.uses or ''}"
             for item in items
         )
         chunks.append(
@@ -160,7 +160,7 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
             )
         )
         for item in items:
-            item_text = f"Drug order {item.drug_item_ref_code}: {item.supplies_name}; quantity {item.quantity_raw} {item.unit_name or ''}; uses {item.uses or ''}"
+            item_text = f"Drug order {item.drug_item_ref_code}: {item.supplies_name}; quantity {item.quantity} {item.unit_name or ''}; uses {item.uses or ''}"
             chunks.append(
                 _chunk(
                     "drug_item",

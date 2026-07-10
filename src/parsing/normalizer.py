@@ -36,33 +36,25 @@ def blank_to_none(value: Any) -> Any:
     return value
 
 
-def parse_number(value: Any) -> float | None:
+def _coerce_image_links(value: Any) -> list[Any]:
+    """Normalize image_links to a JSON-friendly list.
+
+    Accepts: list, JSON-encoded string, None, or any other scalar that JSON
+    serialization can convert. Empty/missing inputs collapse to an empty list.
+    """
     if value is None or value == "":
-        return None
-    if isinstance(value, int | float):
-        return float(value)
-    text = str(value).strip().replace(",", ".").translate(_SUPERSCRIPTS)
-    scientific = re.search(
-        r"(-?\d+(?:\.\d+)?)\s*x\s*10\s*\^?\s*(-?\d+)", text, flags=re.IGNORECASE
-    )
-    if scientific:
-        return round(float(scientific.group(1)) * (10 ** int(scientific.group(2))), 12)
-    match = re.search(r"-?\d+(?:\.\d+)?", text)
-    return float(match.group(0)) if match else None
-
-
-def parse_quantity(value: Any) -> float | None:
-    return parse_number(value)
-
-
-def _parse_blood_pressure(value: Any) -> tuple[str | None, int | None, int | None]:
-    if value is None or value == "":
-        return (None, None, None)
-    raw = str(value).strip()
-    match = re.fullmatch(r"\s*(\d{2,3})\s*/\s*(\d{2,3})\s*", raw)
-    if not match:
-        return (raw, None, None)
-    return (raw, int(match.group(1)), int(match.group(2)))
+        return []
+    if isinstance(value, list):
+        return [v for v in value if v not in (None, "")]
+    if isinstance(value, str):
+        try:
+            import json
+            parsed = json.loads(value)
+            if isinstance(parsed, list):
+                return [v for v in parsed if v not in (None, "")]
+        except (ValueError, TypeError):
+            return []
+    return [value]
 
 
 def normalize_exam(exam: dict[str, Any]) -> NormalizedExam:
@@ -74,20 +66,24 @@ def normalize_exam(exam: dict[str, Any]) -> NormalizedExam:
         blood_pressure_raw=bp_raw,
         systolic=systolic,
         diastolic=diastolic,
-        heart_rate_raw=blank_to_none(exam.get("heart_rate")),
-        heart_rate_num=parse_number(exam.get("heart_rate")),
-        temperature_raw=blank_to_none(exam.get("temperature")),
-        temperature_num=parse_number(exam.get("temperature")),
-        breathing_rate_raw=blank_to_none(exam.get("breathing_rate")),
-        breathing_rate_num=parse_number(exam.get("breathing_rate")),
-        weight_raw=blank_to_none(exam.get("weight")),
-        weight_num=parse_number(exam.get("weight")),
-        height_raw=blank_to_none(exam.get("height")),
-        height_num=parse_number(exam.get("height")),
-        bmi_raw=blank_to_none(exam.get("bmi")),
-        bmi_num=parse_number(exam.get("bmi")),
+        heart_rate=blank_to_none(exam.get("heart_rate")),
+        temperature=blank_to_none(exam.get("temperature")),
+        breathing_rate=blank_to_none(exam.get("breathing_rate")),
+        weight=blank_to_none(exam.get("weight")),
+        height=blank_to_none(exam.get("height")),
+        bmi=blank_to_none(exam.get("bmi")),
         raw_payload=exam,
     )
+
+
+def _parse_blood_pressure(value: Any) -> tuple[str | None, int | None, int | None]:
+    if value is None or value == "":
+        return (None, None, None)
+    raw = str(value).strip()
+    match = re.fullmatch(r"\s*(\d{2,3})\s*/\s*(\d{2,3})\s*", raw)
+    if not match:
+        return (raw, None, None)
+    return (raw, int(match.group(1)), int(match.group(2)))
 
 
 def normalize_bundle(parsed) -> NormalizedClinicalBundle:
@@ -117,6 +113,7 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                     action_name=blank_to_none(report.get("action_name")),
                     request=blank_to_none(report.get("request")),
                     summary=blank_to_none(report.get("summary")),
+                    image_links=_coerce_image_links(report.get("image_links")),
                 )
             )
 
@@ -124,10 +121,14 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
             test_ref = str(panel["test_ref_code"])
             bundle.lab_panels.append(
                 LabPanel(
-                    test_ref,
-                    str(panel.get("examination_ref_code") or exam_ref),
-                    blank_to_none(panel.get("action_code")),
-                    blank_to_none(panel.get("action_name")),
+                    test_ref_code=test_ref,
+                    examination_ref_code=str(
+                        panel.get("examination_ref_code") or exam_ref
+                    ),
+                    test_code=blank_to_none(panel.get("test_code")),
+                    examination_code=blank_to_none(panel.get("examination_code")),
+                    action_code=blank_to_none(panel.get("action_code")),
+                    action_name=blank_to_none(panel.get("action_name")),
                 )
             )
             for item in panel.get("test_items") or []:
@@ -146,10 +147,9 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                             or blank_to_none(item.get("action_code"))
                             or ""
                         ),
-                        result_raw=blank_to_none(item.get("results")),
-                        result_num=parse_number(item.get("results")),
+                        result=blank_to_none(item.get("results")),
                         unit=blank_to_none(item.get("unit")),
-                        normal_value_raw=blank_to_none(item.get("normal_value")),
+                        normal_value=blank_to_none(item.get("normal_value")),
                     )
                 )
 
@@ -157,9 +157,11 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
             drug_ref = str(rx["drug_ref_code"])
             bundle.prescriptions.append(
                 Prescription(
-                    drug_ref,
-                    str(rx.get("examination_ref_code") or exam_ref),
-                    blank_to_none(rx.get("notes")),
+                    drug_ref_code=drug_ref,
+                    examination_ref_code=str(
+                        rx.get("examination_ref_code") or exam_ref
+                    ),
+                    notes=blank_to_none(rx.get("notes")),
                 )
             )
             for index, item in enumerate(rx.get("drug_items") or []):
@@ -180,8 +182,7 @@ def normalize_bundle(parsed) -> NormalizedClinicalBundle:
                             or blank_to_none(item.get("supplies_code"))
                             or ""
                         ),
-                        quantity_raw=blank_to_none(item.get("quantity")),
-                        quantity_num=parse_quantity(item.get("quantity")),
+                        quantity=blank_to_none(item.get("quantity")),
                         uses=blank_to_none(item.get("uses")),
                     )
                 )

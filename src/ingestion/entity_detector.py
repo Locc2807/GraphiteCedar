@@ -127,7 +127,7 @@ def detect_entities(bundle: NormalizedClinicalBundle) -> list[EntityMention]:
                 name,
                 item.examination_ref_code,
                 bundle.patient_ref_code,
-                f"lab result: {name} = {item.result_raw or ''}",
+                f"lab result: {name} = {item.result or ''}",
                 "lab_result",
             )
 
