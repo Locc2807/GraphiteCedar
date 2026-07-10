@@ -84,7 +84,7 @@ def test_retrieve_dict_input():
     from memory.memory_retrieval import MemoryRetrievalComponent
 
     comp = MemoryRetrievalComponent.__new__(MemoryRetrievalComponent)
-    comp.analysis = _make_analysis_data().data  # pass raw dict, not Data
+    comp.analysis = _make_analysis_data()  # pass Data object, not raw dict
 
     with patch("memory.memory_retrieval.MemoryManager") as mock_manager_class:
         mock_manager = MagicMock()

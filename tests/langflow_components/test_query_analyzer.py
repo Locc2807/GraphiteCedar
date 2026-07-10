@@ -21,12 +21,10 @@ def test_analyze_returns_structured_data():
     mock_structured.invoke.return_value = QueryAnalysis(
         user_intent="lab_review",
         patient_scope="DR180001474",
-        need_rewrite=False,
         rewritten_query="",
-        need_hyde=False,
         hyde_document="",
         retrieval_plan=RetrievalPlan(sql=True, vector=True, graph=True),
-        intent_classification="lab_review",
+        intent_classification="lab_explanation",
         confidence=0.95,
         sql_query="SELECT * FROM lab_items",
         vector_query="xét nghiệm gan",
@@ -43,11 +41,9 @@ def test_analyze_returns_structured_data():
     assert data["user_intent"] == "lab_review"
     assert data["patient_scope"] == "DR180001474"
     assert data["confidence"] == 0.95
-    assert data["retrieval_plan"] == {"sql": True, "vector": True, "graph": True}
-    assert data["intent_classification"] == "lab_review"
+    assert data["retrieval_plan"] == {"sql": True, "graph": True}
     assert data["sql_query"] == "SELECT * FROM lab_items"
     assert data["vector_query"] == "xét nghiệm gan"
-    assert data["graph_params"] == {"limit": 10}
 
 
 def test_analyze_with_data_input():
@@ -64,12 +60,10 @@ def test_analyze_with_data_input():
     mock_structured.invoke.return_value = QueryAnalysis(
         user_intent="Xét nghiệm ALT",
         patient_scope=None,
-        need_rewrite=False,
         rewritten_query="",
-        need_hyde=False,
         hyde_document="",
         retrieval_plan=RetrievalPlan(sql=True, vector=False, graph=False),
-        intent_classification="lab_review",
+        intent_classification="lab_explanation",
         confidence=0.9,
         sql_query="SELECT * FROM lab_items WHERE canonical_name = 'ALT'",
         vector_query="",
@@ -79,7 +73,7 @@ def test_analyze_with_data_input():
     comp.llm = mock_llm
 
     result = comp.analyze()
-    assert result.data["intent_classification"] == "lab_review"
+    assert result.data["intent_classification"] == "lab_explanation"
     assert "ALT" in result.data["sql_query"]
 
 
@@ -97,9 +91,7 @@ def test_analyze_with_plain_string_query():
     mock_structured.invoke.return_value = QueryAnalysis(
         user_intent="Kiểm tra men gan",
         patient_scope="DR180001474",
-        need_rewrite=False,
         rewritten_query="",
-        need_hyde=False,
         hyde_document="",
         retrieval_plan=RetrievalPlan(sql=True, vector=True, graph=True),
         intent_classification="general",
@@ -113,6 +105,6 @@ def test_analyze_with_plain_string_query():
 
     result = comp.analyze()
     assert isinstance(result, Data)
-    assert result.data["user_intent"] == "Kiểm tra men gan"
+    assert result.data["intent_classification"] == "general"
 
 

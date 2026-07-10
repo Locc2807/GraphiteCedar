@@ -30,7 +30,7 @@ def test_fuse_combines_all_sources():
     # 4. Memory entries (DataFrame)
     comp.memory_entries = DataFrame([
         {"memory_key": "allergy", "memory_value": "Penicillin", "memory_type": "profile", "confidence": 1.0, "is_active": True},
-        {"memory_key": "preference", "memory_value": "Prefers morning visits", "memory_type": "clinical", "confidence": 0.8, "is_active": False},
+        {"memory_key": "preference", "memory_value": "Prefers morning visits", "memory_type": "clinical", "confidence": 0.8, "is_active": True},
     ])
 
     result = comp.fuse()

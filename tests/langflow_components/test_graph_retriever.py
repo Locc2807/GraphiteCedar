@@ -30,6 +30,7 @@ def test_retrieve_returns_evidence():
 
     comp = GraphRetrieverComponent.__new__(GraphRetrieverComponent)
     comp.analysis = _make_analysis_data()
+    comp.limit = 10
 
     dict_evidence = {
         "source": "patient_graph",

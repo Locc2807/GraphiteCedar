@@ -13,7 +13,9 @@ BANNED_PATTERNS = [
 ]
 
 # Directories to scan (skip .git, __pycache__, etc.)
-SCAN_DIRS = ["langflow", "src", ".omo/plans"]
+# .omo/plans is intentionally excluded — plan docs contain meta-references
+# describing the banned phrases (e.g. "do not use 'Graph RAG personalised chatbot'").
+SCAN_DIRS = ["langflow", "src"]
 
 
 @pytest.mark.parametrize("pattern", BANNED_PATTERNS)
