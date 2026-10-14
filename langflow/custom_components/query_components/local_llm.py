@@ -76,5 +76,4 @@ class LocalLLMComponent(LCModelComponent):
             api_key=self.api_key or "placeholder",
             temperature=self.temperature,
             max_tokens=self.max_tokens,
-            streaming=self.stream,
         )
