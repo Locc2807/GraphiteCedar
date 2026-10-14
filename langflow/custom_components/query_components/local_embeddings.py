@@ -1,6 +1,7 @@
 """LocalEmbeddings — OpenAI-compatible embeddings pointing to the local Infinity server."""
 from __future__ import annotations
 
+from langchain_openai import OpenAIEmbeddings
 from lfx.base.embeddings.model import LCEmbeddingsModel
 from lfx.field_typing import Embeddings
 from lfx.io import MessageTextInput, SecretStrInput
@@ -37,8 +38,6 @@ class LocalEmbeddingsComponent(LCEmbeddingsModel):
     ]
 
     def build_embeddings(self) -> Embeddings:
-        from langchain_openai import OpenAIEmbeddings
-
         return OpenAIEmbeddings(
             model=self.model,
             base_url=self.base_url,

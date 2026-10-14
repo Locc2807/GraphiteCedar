@@ -1,6 +1,7 @@
 """LocalLLM — OpenAI-compatible chat model pointing to a local Ollama/vLLM server."""
 from __future__ import annotations
 
+from langchain_openai import ChatOpenAI
 from lfx.base.models.model import LCModelComponent
 from lfx.field_typing import LanguageModel
 from lfx.io import BoolInput, FloatInput, IntInput, MessageTextInput, Output, SecretStrInput
@@ -68,8 +69,6 @@ class LocalLLMComponent(LCModelComponent):
     ]
 
     def build_model(self) -> LanguageModel:
-        from langchain_openai import ChatOpenAI
-
         return ChatOpenAI(
             model=self.model_name,
             base_url=self.base_url,
