@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lfx.base.models.model import LCModelComponent
 from lfx.field_typing import LanguageModel
-from lfx.io import FloatInput, IntInput, MessageTextInput, SecretStrInput
+from lfx.io import BoolInput, FloatInput, IntInput, MessageTextInput, Output, SecretStrInput
 
 
 class LocalLLMComponent(LCModelComponent):
@@ -17,7 +17,7 @@ class LocalLLMComponent(LCModelComponent):
             name="base_url",
             display_name="Base URL",
             info="Base URL of the local LLM server (OpenAI-compatible).",
-            value="http://host.docker.internal:11434/v1",
+            value="http://192.168.14.45:11434/v1",
             required=True,
         ),
         SecretStrInput(
@@ -46,6 +46,25 @@ class LocalLLMComponent(LCModelComponent):
             value=2048,
             advanced=True,
         ),
+        BoolInput(
+            name="stream",
+            display_name="Stream",
+            value=True,
+            advanced=True,
+        ),
+    ]
+
+    outputs = [
+        Output(
+            display_name="Language Model",
+            name="model_output",
+            method="build_model",
+        ),
+        Output(
+            display_name="Text",
+            name="text_output",
+            method="get_chat_message",
+        ),
     ]
 
     def build_model(self) -> LanguageModel:
@@ -57,4 +76,5 @@ class LocalLLMComponent(LCModelComponent):
             api_key=self.api_key or "placeholder",
             temperature=self.temperature,
             max_tokens=self.max_tokens,
+            streaming=self.stream,
         )
