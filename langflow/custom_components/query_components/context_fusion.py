@@ -5,7 +5,10 @@ from lfx.custom import Component
 from lfx.io import HandleInput, Output
 from lfx.schema import DataFrame, Message
 
+import logging as _logging
 from retrieval.context_fusion import fuse_context
+
+_log = _logging.getLogger("context_fusion_debug")
 
 
 def _extract_records(raw, fallback_key):
@@ -112,6 +115,10 @@ class ContextFusionComponent(Component):
 
     def fuse(self) -> Message:
         vector_candidates = _extract_records(self.ranked_candidates, "data")
+        _log.warning("CONTEXT_FUSION_DEBUG ranked_candidates type=%s value_repr=%s extracted=%d",
+                     type(self.ranked_candidates).__name__,
+                     repr(self.ranked_candidates)[:300],
+                     len(vector_candidates))
         sql_candidates = _extract_records(self.sql_candidates, "candidates")
         graph_evidence = _extract_records(self.graph_evidence, "evidence")
         memory_entries = _extract_records(self.memory_entries, "memory")
