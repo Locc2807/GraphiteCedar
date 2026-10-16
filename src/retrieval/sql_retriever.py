@@ -45,8 +45,14 @@ class SQLRetriever:
 
         sql_query = analysis.get("sql_query", "") or ""
         if not sql_query:
-            logger.warning("SQL retrieval requested but no sql_query provided by SLM.")
-            return []
+            # Fallback: generate a default query to fetch recent examinations
+            if patient_ref_code:
+                intent = analysis.get("intent_classification", "general")
+                sql_query = self._fallback_sql(intent, patient_ref_code)
+                logger.info("Using fallback SQL query for intent=%s patient=%s", intent, patient_ref_code)
+            else:
+                logger.warning("SQL retrieval requested but no sql_query provided by SLM.")
+                return []
 
         if not self._is_safe_select(sql_query):
             logger.warning("Rejected unsafe SQL query: %s", sql_query[:200])
@@ -59,6 +65,42 @@ class SQLRetriever:
             return []
 
         return self._rows_to_candidates(rows, sql_query)
+
+    def _fallback_sql(self, intent: str, patient_ref_code: str) -> str:
+        """Generate a safe fallback SQL query based on intent."""
+        safe_ref = patient_ref_code.replace("'", "''")
+        if intent in ("lab_explanation",):
+            return (
+                f"SELECT li.canonical_name, li.result, li.unit, li.normal_value, "
+                f"e.date_of_examination FROM lab_items li "
+                f"JOIN examinations e ON li.examination_ref_code = e.examination_ref_code "
+                f"WHERE e.patient_ref_code = '{safe_ref}' "
+                f"ORDER BY e.date_of_examination DESC LIMIT 50"
+            )
+        if intent in ("medication_guidance",):
+            return (
+                f"SELECT di.canonical_drug_name, di.quantity, di.uses, "
+                f"e.date_of_examination FROM drug_items di "
+                f"JOIN examinations e ON di.examination_ref_code = e.examination_ref_code "
+                f"WHERE e.patient_ref_code = '{safe_ref}' "
+                f"ORDER BY e.date_of_examination DESC LIMIT 30"
+            )
+        if intent in ("imaging_interpretation",):
+            return (
+                f"SELECT ir.action_name, ir.summary, e.date_of_examination "
+                f"FROM image_reports ir "
+                f"JOIN examinations e ON ir.examination_ref_code = e.examination_ref_code "
+                f"WHERE e.patient_ref_code = '{safe_ref}' "
+                f"ORDER BY e.date_of_examination DESC LIMIT 20"
+            )
+        # Default: recent examinations overview
+        return (
+            f"SELECT examination_ref_code, date_of_examination, diagnose, "
+            f"medical_history, pathological, note, "
+            f"blood_pressure_systolic, blood_pressure_diastolic, bmi "
+            f"FROM examinations WHERE patient_ref_code = '{safe_ref}' "
+            f"ORDER BY date_of_examination DESC LIMIT 10"
+        )
 
     def _is_safe_select(self, sql: str) -> bool:
         """Validate that the SQL is a read-only SELECT against allowed tables."""
