@@ -19,17 +19,25 @@ def _extract_records(raw, fallback_key):
             if hasattr(item, "data") and isinstance(item.data, dict):
                 res.append(item.data)
             elif isinstance(item, dict):
-                res.append(item)
+                # Check if this dict is a wrapper (e.g. {"results": [...]})
+                # rather than a record itself (which would have "text" key)
+                if "text" in item or "chunk_ref_code" in item:
+                    res.append(item)
+                else:
+                    # Unwrap one level — try known wrapper keys
+                    for key in [fallback_key, "results", "data", "items"]:
+                        inner = item.get(key, [])
+                        if isinstance(inner, list) and inner:
+                            res.extend([i for i in inner if isinstance(i, dict)])
+                            break
         return res
     if hasattr(raw, "data") and isinstance(raw.data, dict):
         payload = raw.data
-        # Try multiple known keys: fallback_key, "results", "data", "items"
         for key in [fallback_key, "results", "data", "items"]:
             items = payload.get(key, [])
             if isinstance(items, list) and items:
                 return [item for item in items if isinstance(item, dict)]
     if isinstance(raw, dict):
-        # Try multiple known keys: fallback_key, "results", "data", "items"
         for key in [fallback_key, "results", "data", "items"]:
             items = raw.get(key, [])
             if isinstance(items, list) and items:
