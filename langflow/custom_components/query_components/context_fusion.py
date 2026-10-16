@@ -23,13 +23,17 @@ def _extract_records(raw, fallback_key):
         return res
     if hasattr(raw, "data") and isinstance(raw.data, dict):
         payload = raw.data
-        items = payload.get(fallback_key, [])
-        if isinstance(items, list):
-            return [item for item in items if isinstance(item, dict)]
+        # Try multiple known keys: fallback_key, "results", "data", "items"
+        for key in [fallback_key, "results", "data", "items"]:
+            items = payload.get(key, [])
+            if isinstance(items, list) and items:
+                return [item for item in items if isinstance(item, dict)]
     if isinstance(raw, dict):
-        items = raw.get(fallback_key, [])
-        if isinstance(items, list):
-            return [item for item in items if isinstance(item, dict)]
+        # Try multiple known keys: fallback_key, "results", "data", "items"
+        for key in [fallback_key, "results", "data", "items"]:
+            items = raw.get(key, [])
+            if isinstance(items, list) and items:
+                return [item for item in items if isinstance(item, dict)]
     return []
 
 
