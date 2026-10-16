@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from lfx.custom import Component
-from lfx.io import Output, StrInput
+from lfx.io import HandleInput, Output, StrInput
 from lfx.schema import Data
 
 from config.config import get_settings
