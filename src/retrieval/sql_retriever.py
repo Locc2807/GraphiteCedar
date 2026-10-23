@@ -54,6 +54,11 @@ class SQLRetriever:
                 logger.warning("SQL retrieval requested but no sql_query provided by SLM.")
                 return []
 
+        # Replace $patient_ref_code placeholder if present (SLM may use Cypher-style params)
+        if patient_ref_code and "$patient_ref_code" in sql_query:
+            safe_ref = patient_ref_code.replace("'", "''")
+            sql_query = sql_query.replace("$patient_ref_code", f"'{safe_ref}'")
+
         if not self._is_safe_select(sql_query):
             logger.warning("Rejected unsafe SQL query: %s", sql_query[:200])
             return []
