@@ -101,10 +101,10 @@ class SQLRetriever:
         # Default: recent examinations overview
         return (
             f"SELECT examination_ref_code, date_of_examination, diagnose, "
-            f"medical_history, pathological, note, "
+            f"medical_history, pathological, note, examined_by_name, "
             f"blood_pressure_systolic, blood_pressure_diastolic, bmi "
             f"FROM examinations WHERE patient_ref_code = '{safe_ref}' "
-            f"ORDER BY date_of_examination DESC LIMIT 10"
+            f"ORDER BY date_of_examination DESC LIMIT 20"
         )
 
     def _is_safe_select(self, sql: str) -> bool:
