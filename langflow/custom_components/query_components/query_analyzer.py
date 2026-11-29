@@ -1,0 +1,85 @@
+"""Query Analyzer Component - SLM that analyzes user query and returns structured output."""
+from __future__ import annotations
+
+from langchain_core.language_models import BaseChatModel
+from langchain_openai import ChatOpenAI
+from lfx.custom import Component
+from lfx.io import HandleInput, Output, StrInput
+from lfx.schema import Data, Message
+
+from config.config import get_settings
+from retrieval.query_analyzer import QueryAnalyzer
+
+
+class QueryAnalyzerComponent(Component):
+    display_name = "Query Analyzer"
+    description = "Analyzes user query via SLM and returns structured retrieval plan."
+    icon = "search"
+    name = "QueryAnalyzerComponent"
+
+    inputs = [
+        HandleInput(
+            name="llm",
+            display_name="Language Model",
+            input_types=["LanguageModel"],
+            required=True,
+        ),
+        HandleInput(
+            name="query",
+            display_name="User Query",
+            info="User's chat message.",
+            input_types=["Message"],
+            required=True,
+        ),
+        StrInput(
+            name="patient_ref_code",
+            display_name="Patient Ref Code",
+            info="Patient reference code (optional).",
+            required=False,
+            value="",
+        ),
+    ]
+
+    outputs = [
+        Output(display_name="Analysis", name="analysis", method="analyze"),
+    ]
+
+    def analyze(self) -> Data:
+        query = self.query
+        if isinstance(query, Message):
+            query_text = query.text
+        elif hasattr(query, "data"):
+            query_text = query.data.get("text", str(query))
+        else:
+            query_text = str(query)
+
+        patient_ref = self.patient_ref_code or None
+
+        if hasattr(self, "llm") and self.llm is not None:
+            llm: BaseChatModel = self.llm
+        else:
+            settings = get_settings()
+            llm = ChatOpenAI(
+                base_url=settings.openai_base_url,
+                api_key=settings.openai_api_key,
+                model=settings.openai_model,
+            )
+
+        analyzer = QueryAnalyzer(llm)
+        analysis = analyzer.analyze(query_text, patient_ref)
+        return Data(data={
+            "patient_scope": analysis.patient_scope,
+            "rewritten_query": analysis.rewritten_query,
+            "hyde_document": analysis.hyde_document,
+            "retrieval_plan": {
+                "sql": analysis.retrieval_plan.sql,
+                "graph": analysis.retrieval_plan.graph,
+            },
+            "intent_classification": analysis.intent_classification,
+            "confidence": analysis.confidence,
+            "sql_query": getattr(analysis, "sql_query", ""),
+            "vector_query": getattr(analysis, "vector_query", ""),
+            "graph_query": analysis.graph_query,
+            "vector_filter": analysis.vector_filter
+        })
+

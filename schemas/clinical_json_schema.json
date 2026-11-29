@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Clinical Examination File",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["patient_ref_code", "examination_ref_code", "date_of_examination"],
+    "additionalProperties": true,
+    "properties": {
+      "patient_ref_code": {"type": ["string"]},
+      "examination_ref_code": {"type": ["string"]},
+      "date_of_examination": {"type": ["string", "null"]},
+      "bmi": {"type": ["string", "number", "null"]},
+      "note": {"type": ["string", "null"]},
+      "address": {"type": ["string", "null"]},
+      "cause_of_examination": {"type": ["string", "null"]},
+      "pathological": {"type": ["string", "null"]},
+      "medical_history": {"type": ["string", "null"]},
+      "diagnose": {"type": ["string", "null"]},
+      "summary": {"type": ["string", "null"]},
+      "blood_pressure": {"type": ["string", "null"]},
+      "heart_rate": {"type": ["string", "number", "null"]},
+      "temperature": {"type": ["string", "number", "null"]},
+      "breathing_rate": {"type": ["string", "number", "null"]},
+      "weight": {"type": ["string", "number", "null"]},
+      "height": {"type": ["string", "number", "null"]},
+      "examined_by": {"type": ["string", "null"]},
+      "examined_by_name": {"type": ["string", "null"]},
+      "site_code": {"type": ["string", "null"]},
+      "image_analyse": {
+        "type": ["array", "null"],
+        "items": {"$ref": "#/$defs/image_analyse"}
+      },
+      "test": {
+        "type": ["array", "null"],
+        "items": {"$ref": "#/$defs/test_panel"}
+      },
+      "drugs": {
+        "type": ["array", "null"],
+        "items": {"$ref": "#/$defs/prescription"}
+      }
+    }
+  },
+  "$defs": {
+    "image_analyse": {
+      "type": "object",
+      "required": ["image_analyse_ref_code", "examination_ref_code"],
+      "additionalProperties": true,
+      "properties": {
+        "image_analyse_ref_code": {"type": "string"},
+        "examination_ref_code": {"type": "string"},
+        "date_of_examination": {"type": ["string", "null"]},
+        "action_code": {"type": ["string", "null"]},
+        "action_name": {"type": ["string", "null"]},
+        "request": {"type": ["string", "null"]},
+        "summary": {"type": ["string", "null"]},
+        "image_links": {"type": ["array", "null"],
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "test_panel": {
+      "type": "object",
+      "required": ["test_ref_code", "examination_ref_code"],
+      "additionalProperties": true,
+      "properties": {
+        "test_code": {"type": ["string", "null"]},
+        "examination_code": {"type": ["string", "null"]},
+        "test_ref_code": {"type": "string"},
+        "examination_ref_code": {"type": "string"},
+        "action_code": {"type": ["string", "null"]},
+        "action_name": {"type": ["string", "null"]},
+        "test_items": {
+          "type": ["array", "null"],
+          "items": {"$ref": "#/$defs/test_item"}
+        }
+      }
+    },
+    "test_item": {
+      "type": "object",
+      "required": ["test_item_ref_code", "test_ref_code"],
+      "additionalProperties": true,
+      "properties": {
+        "test_item_ref_code": {"type": "string"},
+        "test_ref_code": {"type": "string"},
+        "action_code": {"type": ["string", "null"]},
+        "action_name": {"type": ["string", "null"]},
+        "results": {"type": ["string", "number", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "normal_value": {"type": ["string", "null"]}
+      }
+    },
+    "prescription": {
+      "type": "object",
+      "required": ["drug_ref_code", "examination_ref_code"],
+      "additionalProperties": true,
+      "properties": {
+        "drug_ref_code": {"type": "string"},
+        "examination_ref_code": {"type": "string"},
+        "notes": {"type": ["string", "null"]},
+        "drug_items": {
+          "type": ["array", "null"],
+          "items": {"$ref": "#/$defs/drug_item"}
+        }
+      }
+    },
+    "drug_item": {
+      "type": "object",
+      "required": ["drug_item_ref_code", "drug_ref_code"],
+      "additionalProperties": true,
+      "properties": {
+        "drug_item_ref_code": {"type": "string"},
+        "drug_ref_code": {"type": "string"},
+        "unit_code": {"type": ["string", "null"]},
+        "unit_name": {"type": ["string", "null"]},
+        "supplies_code": {"type": ["string", "null"]},
+        "supplies_name": {"type": ["string", "null"]},
+        "quantity": {"type": ["string", "number", "null"]},
+        "uses": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

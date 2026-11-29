@@ -1,0 +1,110 @@
+"""Tests for QueryAnalyzerComponent component."""
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+import pytest
+from lfx.schema import Data, Message
+
+
+def test_analyze_returns_structured_data():
+    """analyze() returns Data with expected keys."""
+    from query_components.query_analyzer import QueryAnalyzerComponent
+    from config.models import QueryAnalysis, RetrievalPlan
+
+    comp = QueryAnalyzerComponent.__new__(QueryAnalyzerComponent)
+    comp.query = Message(text="Tóm tắt bệnh gan")
+    comp.patient_ref_code = "DR180001474"
+
+    mock_llm = MagicMock()
+    mock_structured = MagicMock()
+    mock_structured.invoke.return_value = QueryAnalysis(
+        user_intent="lab_review",
+        patient_scope="DR180001474",
+        rewritten_query="",
+        hyde_document="",
+        retrieval_plan=RetrievalPlan(sql=True, vector=True, graph=True),
+        intent_classification="lab_explanation",
+        confidence=0.95,
+        sql_query="SELECT * FROM lab_items",
+        vector_query="xét nghiệm gan",
+        graph_params={"limit": 10},
+    )
+    mock_llm.with_structured_output.return_value = mock_structured
+    comp.llm = mock_llm
+
+    result = comp.analyze()
+
+    assert isinstance(result, Data)
+    data = result.data
+    assert isinstance(data, dict)
+    assert data["user_intent"] == "lab_review"
+    assert data["patient_scope"] == "DR180001474"
+    assert data["confidence"] == 0.95
+    assert data["retrieval_plan"] == {"sql": True, "graph": True}
+    assert data["sql_query"] == "SELECT * FROM lab_items"
+    assert data["vector_query"] == "xét nghiệm gan"
+
+
+def test_analyze_with_data_input():
+    """analyze() handles Data input wrapping text."""
+    from query_components.query_analyzer import QueryAnalyzerComponent
+    from config.models import QueryAnalysis, RetrievalPlan
+
+    comp = QueryAnalyzerComponent.__new__(QueryAnalyzerComponent)
+    comp.query = Data(data={"text": "Xét nghiệm ALT"})
+    comp.patient_ref_code = ""
+
+    mock_llm = MagicMock()
+    mock_structured = MagicMock()
+    mock_structured.invoke.return_value = QueryAnalysis(
+        user_intent="Xét nghiệm ALT",
+        patient_scope=None,
+        rewritten_query="",
+        hyde_document="",
+        retrieval_plan=RetrievalPlan(sql=True, vector=False, graph=False),
+        intent_classification="lab_explanation",
+        confidence=0.9,
+        sql_query="SELECT * FROM lab_items WHERE canonical_name = 'ALT'",
+        vector_query="",
+        graph_params={},
+    )
+    mock_llm.with_structured_output.return_value = mock_structured
+    comp.llm = mock_llm
+
+    result = comp.analyze()
+    assert result.data["intent_classification"] == "lab_explanation"
+    assert "ALT" in result.data["sql_query"]
+
+
+def test_analyze_with_plain_string_query():
+    """analyze() handles plain string query (no Message wrapper)."""
+    from query_components.query_analyzer import QueryAnalyzerComponent
+    from config.models import QueryAnalysis, RetrievalPlan
+
+    comp = QueryAnalyzerComponent.__new__(QueryAnalyzerComponent)
+    comp.query = "Kiểm tra men gan"
+    comp.patient_ref_code = "DR180001474"
+
+    mock_llm = MagicMock()
+    mock_structured = MagicMock()
+    mock_structured.invoke.return_value = QueryAnalysis(
+        user_intent="Kiểm tra men gan",
+        patient_scope="DR180001474",
+        rewritten_query="",
+        hyde_document="",
+        retrieval_plan=RetrievalPlan(sql=True, vector=True, graph=True),
+        intent_classification="general",
+        confidence=0.8,
+        sql_query="",
+        vector_query="Kiểm tra men gan",
+        graph_params={},
+    )
+    mock_llm.with_structured_output.return_value = mock_structured
+    comp.llm = mock_llm
+
+    result = comp.analyze()
+    assert isinstance(result, Data)
+    assert result.data["intent_classification"] == "general"
+
+

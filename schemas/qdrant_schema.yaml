@@ -1,0 +1,32 @@
+collections:
+  clinical_chunks:
+    description: "Searchable projections of patient clinical records for semantic retrieval"
+
+    vectors:
+      text_dense:
+        size: 4096
+        distance: cosine
+
+
+        modifier: none
+
+    payload_schema:
+      tenant_id: keyword
+      patient_ref_code: keyword
+      examination_ref_code: keyword
+      chunk_ref_code: keyword
+      chunk_type: keyword
+      source_ref_type: keyword
+      source_ref_code: keyword
+      parent_ref_code: keyword
+      date: datetime
+      text: text
+
+    chunk_units:
+      - examination_overview
+      - clinical_note
+      - imaging_report
+      - lab_panel
+      - lab_item
+      - prescription
+      - drug_item

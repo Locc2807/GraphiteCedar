@@ -1,0 +1,25 @@
+name: Clinical Ingestion Pipeline
+description: Full ingestion pipeline from clinical JSON to PG + Neo4j + Qdrant
+nodes:
+  FileReader: File
+  NormalizedBundle: NormalizedBundleOutput
+  DocumentWriter: DocumentWriter
+  ChunkBuilder: ChunkBuilder
+  Neo4jGraph: Neo4jGraphBuilder
+  EntityDetector: EntityDetector
+  QdrantVector: QdrantVectorStoreComponent
+  KnowledgeGraph: KnowledgeGraphBuilder
+  KnowledgeFetcher: KnowledgeFetcherComponent
+  RunTrackerStart: IngestionRunTracker
+  RunTrackerEnd: IngestionRunTracker
+edges:
+  FileReader.message -> NormalizedBundle.file_data
+  FileReader.message -> DocumentWriter.file_data
+  FileReader.message -> RunTrackerStart.trigger
+  NormalizedBundle.bundle_data -> DocumentWriter.bundle_data
+  NormalizedBundle.bundle_data -> ChunkBuilder.bundle_data
+  NormalizedBundle.bundle_data -> Neo4jGraph.bundle_data
+  NormalizedBundle.bundle_data -> EntityDetector.bundle_data
+  NormalizedBundle.bundle_data -> KnowledgeGraph.bundle_data
+  KnowledgeFetcher.grounding_result -> KnowledgeGraph.fetcher
+  ChunkBuilder.chunks -> QdrantVector.ingest_data
