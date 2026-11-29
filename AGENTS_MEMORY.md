@@ -75,6 +75,14 @@
 - `src/retrieval/sql_retriever.py` LOCAL is STALE: 114 lines, contains NO `LIMIT` at all, whereas the server has the lab-history fallback query with `LIMIT 500`. A one-line patch is impossible — needs the server file content or a git clone.
 - Local git: repo root is `F:/4.Cty Vega`, `No commits yet on master`, NO remote; GraphiteCedar source is untracked there → cannot `git pull`/commit locally without first initializing a proper repo inside the project.
 
+### 2026-11-29 — Pushed working copy to personal GitHub (Locc2807/GraphiteCedar)
+- The local project dir was NOT a git repo (git root was parent `F:/4.Cty Vega`, no commits). Ran `git init -b main` INSIDE `f:\4.Cty Vega\3.Du_an\GraphiteCedar\GraphiteCedar` → nested repo; the project's git root is now the project dir itself.
+- Target `https://github.com/Locc2807/GraphiteCedar.git` existed but was EMPTY. Pushed branch `main`, single initial commit `5426d8e` (109 files). Verified via `git ls-remote origin`.
+- Excluded sensitive/artifact files via an appended `.gitignore` block: patient sample `DR180001474.json`, `flow_current.json`, `flow_current.backup.json`, `flow_payload.json`, `RAG chat .json`, `/examinations/`. `flow_current.json` embeds many api_key/secret tokens → never commit unsanitized.
+- Local working copy DIVERGES from team repo `NexusFlow-Lab/GraphiteCedar` (HEAD `0359434`): 34 common files differ (mostly formatting + some logic), 7 files only-local (`src/parsing/adapter.py`, `AGENTS_MEMORY.md`, flow JSONs), 4 files only-in-clone (`local_embeddings.py`, `local_llm.py`, `src/ingestion/sparse_enrich.py`, `tests/perf/flagembedding_bench.py`). Local `prompts/base_prompt.md` is OLDER than team `0359434`.
+- Decision: push the local working copy as-is (self-consistent — local `api.py` uses `settings.embedding_input_type` and local `config.py` defines it). Team git history was NOT imported into the new repo.
+- Push auth: global git identity `vudacloc` / `vudacloc2k5@gmail.com`; push succeeded via credential helper. Set `$env:GIT_TERMINAL_PROMPT=0` to avoid an interactive hang.
+
 
 
 
