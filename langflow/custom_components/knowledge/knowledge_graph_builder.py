@@ -20,7 +20,7 @@ from lfx.custom import Component
 from lfx.io import DataInput, HandleInput, Output
 from lfx.schema import Data
 
-from config.clients import Neo4jClient
+from config.clients import get_shared_neo4j_client
 from config.config import get_settings
 from config.models import (
     DrugItem,
@@ -154,7 +154,7 @@ class KnowledgeGraphBuilder(Component):
         enrichment = self._enrich(facts, getattr(self, "fetcher", None))
 
         settings = get_settings()
-        client = Neo4jClient(
+        client = get_shared_neo4j_client(
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
         )
 

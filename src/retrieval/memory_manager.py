@@ -4,8 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import psycopg
-
+from config import db
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage, HumanMessage
 from pydantic import BaseModel, Field
@@ -221,7 +220,9 @@ class MemoryManager:
                 f"WHERE patient_ref_code = %s AND is_active = true"
             )
             params = (patient_ref_code,)
-        with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
+        with db.connection(
+            self.postgres_dsn, read_only=True, connect_timeout=self.connect_timeout
+        ) as conn:
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 cols = [col.name for col in cur.description]
@@ -240,7 +241,9 @@ class MemoryManager:
 
     def _execute(self, sql: str, params: tuple[Any, ...]) -> bool:
         try:
-            with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
+            with db.connection(
+                self.postgres_dsn, connect_timeout=self.connect_timeout
+            ) as conn:
                 with conn.cursor() as cur:
                     cur.execute(sql, params)
                 conn.commit()

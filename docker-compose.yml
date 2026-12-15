@@ -137,8 +137,8 @@ services:
       - langflow-data:/app/langflow
       - ./langflow/custom_components:/app/custom_components
       - ./src:/app/src:ro
-    # Install neo4j Python driver.
-    command: ["sh", "-c", "pip install --quiet --no-cache-dir neo4j && exec langflow run"]
+    # Install the neo4j driver and the psycopg connection pool used by the retrievers.
+    command: ["sh", "-c", "pip install --quiet --no-cache-dir neo4j \"psycopg-pool>=3.2\" && exec langflow run"]
     depends_on:
       postgres:
         condition: service_healthy

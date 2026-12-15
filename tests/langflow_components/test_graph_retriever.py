@@ -43,7 +43,7 @@ def test_retrieve_returns_evidence():
     mock_retriever.retrieve.return_value = [dict_evidence]
 
     with patch("query_components.graph_retriever._GraphRetriever", return_value=mock_retriever), \
-         patch("query_components.graph_retriever.Neo4jClient") as mock_client, \
+         patch("query_components.graph_retriever.get_shared_neo4j_client") as mock_client, \
          patch("query_components.graph_retriever.get_settings") as mock_settings:
         mock_settings.return_value = MagicMock(
             neo4j_uri="bolt://localhost:7687",

@@ -5,7 +5,7 @@ import logging
 import re
 from typing import Any
 
-import psycopg
+from config import db
 
 logger = logging.getLogger(__name__)
 
@@ -254,8 +254,10 @@ class SQLRetriever:
     def _execute(self, sql: str, patient_ref_code: str) -> list[dict[str, Any]]:
         """Execute the SELECT read-only, scoped to one patient, with a timeout."""
         scoped = self._scope_sql(sql)
-        with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
-            conn.read_only = True
+        with db.connection(
+            self.postgres_dsn, read_only=True, connect_timeout=self.connect_timeout
+        ) as conn:
+            conn.read_only = True  # BEGIN READ ONLY, on top of the read-only pool
             with conn.cursor() as cur:
                 cur.execute(f"SET LOCAL statement_timeout = '{_STATEMENT_TIMEOUT}'")
                 cur.execute("SET LOCAL search_path TO ''")

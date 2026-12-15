@@ -311,6 +311,12 @@ async def lifespan(app: FastAPI):
                 await asyncio.to_thread(langflow.close)
             except Exception:  # noqa: BLE001
                 logger.exception("Langflow close failed during shutdown")
+        neo4j_client = getattr(app.state, "neo4j", None)
+        if neo4j_client is not None:
+            try:
+                await asyncio.to_thread(neo4j_client.close)
+            except Exception:  # noqa: BLE001
+                logger.exception("Neo4j close failed during shutdown")
 
 
 def create_app(

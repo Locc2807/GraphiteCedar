@@ -7,7 +7,7 @@ from lfx.io import HandleInput, Output, StrInput
 from lfx.schema import Data, DataFrame
 
 from config.config import get_settings
-from config.clients import Neo4jClient
+from config.clients import get_shared_neo4j_client
 from retrieval.graph_tools import GraphRetriever as _GraphRetriever
 
 
@@ -57,7 +57,7 @@ class GraphRetrieverComponent(Component):
         limit = graph_params.get("limit", 20)
 
         settings = get_settings()
-        neo4j = Neo4jClient(
+        neo4j = get_shared_neo4j_client(
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
         )
         retriever = _GraphRetriever(neo4j)

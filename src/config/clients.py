@@ -8,7 +8,9 @@ Uses official SDKs following dependency resolution priority:
 """
 from __future__ import annotations
 
+import atexit
 import logging
+import threading
 from typing import Any, Sequence
 
 from config.models import ClinicalChunk
@@ -314,3 +316,37 @@ class Neo4jClient:
     def close(self) -> None:
         if self._driver is not None:
             self._driver.close()
+
+
+# The Neo4j driver owns a connection pool and is designed to live for the whole
+# process. Query-time components borrow this shared client instead of building
+# (and leaking) a new driver on every run.
+_shared_neo4j_lock = threading.Lock()
+_shared_neo4j: dict[tuple[str, str, str], Neo4jClient] = {}
+
+
+def get_shared_neo4j_client(uri: str, user: str, password: str) -> Neo4jClient:
+    """Return the process-wide Neo4j client for these credentials (created lazily)."""
+    key = (uri, user, password)
+    client = _shared_neo4j.get(key)
+    if client is None:
+        with _shared_neo4j_lock:
+            client = _shared_neo4j.get(key)
+            if client is None:
+                client = _shared_neo4j[key] = Neo4jClient(uri, user, password)
+    return client
+
+
+def close_shared_neo4j_clients() -> None:
+    """Close every shared client (process shutdown, tests)."""
+    with _shared_neo4j_lock:
+        clients = list(_shared_neo4j.values())
+        _shared_neo4j.clear()
+    for client in clients:
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001 - best effort at shutdown
+            logger.warning("Failed to close shared Neo4j client", exc_info=True)
+
+
+atexit.register(close_shared_neo4j_clients)

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import threading
+
 from lfx.custom import Component
 from lfx.io import BoolInput, HandleInput, IntInput, Output, StrInput
 from lfx.schema import Data, DataFrame
 from lfx.log.logger import logger
+
+
+_qclient_lock = threading.Lock()
 
 
 class HybridQdrantSearch(Component):
@@ -79,6 +84,21 @@ class HybridQdrantSearch(Component):
         Output(display_name="Search Results", name="search_results", method="search"),
     ]
 
+    # One Qdrant client (and gRPC channel) per process instead of one per search.
+    _qclient = None
+    _qclient_key: tuple[str, int] | None = None
+
+    @classmethod
+    def _get_qdrant_client(cls, host: str, port: int):
+        key = (host, port)
+        with _qclient_lock:
+            if cls._qclient is None or cls._qclient_key != key:
+                from qdrant_client import QdrantClient
+
+                cls._qclient = QdrantClient(host=host, port=port, prefer_grpc=True)
+                cls._qclient_key = key
+            return cls._qclient
+
     @classmethod
     def _get_bge_m3_model(cls, text: str) -> dict:
         """Singleton helper to load BGE-M3 only once, compute, and return sparse lexical weights."""
@@ -103,7 +123,7 @@ class HybridQdrantSearch(Component):
         return result.get("lexical_weights", [{}])[0] or {}
 
     def search(self) -> DataFrame:
-        from qdrant_client import QdrantClient, models
+        from qdrant_client import models
 
         # Extract query text
         q = self.search_query
@@ -167,7 +187,7 @@ class HybridQdrantSearch(Component):
 
         query_filter = models.Filter(must=filter_conditions) if filter_conditions else None
 
-        client = QdrantClient(host=self.host, port=int(self.port), prefer_grpc=True)
+        client = self._get_qdrant_client(self.host, int(self.port))
         k = int(self.number_of_results or 10)
         
         # Dense Vector Generation
