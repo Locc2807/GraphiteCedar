@@ -1,40 +1,50 @@
-# Healthcare Graph RAG Project Spec
+# Healthcare Graph RAG
 
-This package is a build specification for a production-oriented but intentionally simple clinical Graph RAG system.
+A clinical Graph RAG system: patient examination JSON files are ingested into PostgreSQL, Qdrant and Neo4j, and questions about a patient are answered through a Langflow chat flow that retrieves from all three.
 
-Core decisions:
+## Architecture
 
-- FastAPI is the API/upload gateway.
-- PostgreSQL is the source of truth.
-- Qdrant stores only minimal retrieval metadata in one collection: `clinical_chunks`.
-- Neo4j stores clinical relationships, timelines, observations, prescriptions, and dynamic personalization memory as `FactNode`.
-- Langflow hosts custom components for ingestion, retrieval, routing, reranking, prompt selection, and memory extraction.
-- Tests must be written from this spec before implementation code is written.
+| Component | Role |
+|---|---|
+| **FastAPI** (`src/app`) | API gateway: file upload/ingest, chat endpoint, proxy to Langflow flows, health checks. |
+| **PostgreSQL** | Source of truth: patients, examinations, lab panels/items, prescriptions, image reports, raw artifacts, ingestion runs, personalization memory (`memory_profile`, `memory_clinical`), chat sessions, knowledge registry. |
+| **Qdrant** | One collection, `clinical_chunks`, with dense + sparse (BGE-M3) vectors. Chunk text lives in the Qdrant payload; there is no chunk table in PostgreSQL. |
+| **Neo4j** | Patient graph (Patient, Examination, LabPanel/LabResult, Prescription/Medication, ImagingReport) and a medical knowledge graph (Drug, Disease, Symptom, LabMarker, Guideline). Personalization memory is **not** stored here. |
+| **Langflow** | Hosts the custom components in `langflow/custom_components` (`ingestion_components`, `query_components`, `knowledge`, `memory`, `prompt`) and the chat flow. |
 
-Read order for implementation agents:
+Query path: Query Analyzer (SLM) -> SQL / Graph / hybrid Qdrant / Memory retrievers -> fusion -> Prompt Builder (base prompt + intent prompt from `prompts/`) -> LLM -> Safety Validator (fails closed: an answer that cannot be verified is withheld).
 
-1. `IMPLEMENTATION_CONTRACT.md`
-2. `PROJECT_SPEC.md`
-3. `schemas/postgres_schema.sql`
-4. `schemas/neo4j_constraints.cypher`
-5. `schemas/qdrant_collection_schema.json`
-6. `schemas/chunk_contracts.yaml`
-7. `langflow/component_io_contracts.yaml`
-8. `tests/TEST_SPEC.md`
-9. `docker-compose.yml` and `.env.example`
+Ingestion path: parse -> normalize -> PostgreSQL -> chunks -> Neo4j projection -> embeddings -> Qdrant -> entity detection.
 
-The implementation must not use mock data in place of real parsing, real persistence, real component outputs, or real tests.
+### Where to read more
+
+When sources disagree, trust executable code and config first, then the schema files, then prose docs (see `AGENTS.md`).
+
+- `schemas/system_architecture.md`, `schemas/architecture.md`: design notes
+- `schemas/postgresql_schema.sql`, `schemas/neo4j_schema.cypher`, `schemas/qdrant_schema.yaml`, `schemas/clinical_json_schema.json`, `schemas/ingestion_flow_spec.yaml`: data contracts
+- `docs/INGESTION_FLOW_DIAGRAM.md`, `docs/QUERY_FLOW_DIAGRAM.md`: flow diagrams
+- `.env.example` and `docker-compose.yml`: configuration
+- `AGENTS.md`: instructions for coding agents
 
 ## Run Locally
 
-1. Optional: copy `.env.example` to `.env` and adjust model endpoints/API keys.
-2. Start the platform:
+1. Copy `.env.example` to `.env` and adjust model endpoints and API keys.
+2. Start the data stores and initialize them:
 
 ```bash
-docker compose up --build
+docker compose up -d postgres qdrant neo4j
+docker compose run --rm api python -m ingestion.init_system
 ```
 
-The API is published on `http://localhost:8000`. Langflow is published on `http://127.0.0.1:17860`.
+The init command is idempotent. It applies `schemas/postgresql_schema.sql`, creates the Neo4j constraints from `schemas/neo4j_schema.cypher`, probes the embedding service for its vector size (falling back to `EMBEDDING_DIMENSION`), and creates the Qdrant collection `clinical_chunks`. To drop and recreate that collection (for example after changing the embedding model), pass the flag explicitly, because Compose does not forward it: `docker compose run --rm -e FORCE_RECREATE_COLLECTION=true api python -m ingestion.init_system`.
+
+3. Start everything:
+
+```bash
+docker compose up -d --build
+```
+
+The API is published on `http://localhost:8000` and Langflow on `http://127.0.0.1:17860`.
 
 Health checks:
 
@@ -42,14 +52,6 @@ Health checks:
 curl http://localhost:8000/health
 curl http://localhost:8000/ready
 ```
-
-Initialize Qdrant/Neo4j explicitly when needed:
-
-```bash
-docker compose run --rm api python -m clinical_rag.init_system
-```
-
-This command applies `schemas/postgres_schema.sql`, creates Neo4j constraints, detects embedding dimensions from the configured embedding service, and creates Qdrant collection `clinical_chunks`.
 
 ## Authentication
 
@@ -65,13 +67,13 @@ With no `API_KEYS` the protected routes return `503` (fail closed). For local de
 
 ## Upload And Ingest
 
-Upload one real clinical JSON file:
+Upload one clinical JSON file:
 
 ```bash
 curl -H "X-API-Key: $API_KEY" -F "file=@examinations/DR180001474.json" http://localhost:8000/api/v1/files/upload
 ```
 
-Ingest the configured directory:
+Ingest the configured directory (`EXAMINATIONS_DIR`, `/app/examinations` in the container):
 
 ```bash
 curl -X POST -H "X-API-Key: $API_KEY" http://localhost:8000/api/v1/files/ingest-directory
@@ -80,25 +82,26 @@ curl -X POST -H "X-API-Key: $API_KEY" http://localhost:8000/api/v1/files/ingest-
 Or run the CLI inside the API container:
 
 ```bash
-docker compose run --rm api python -m clinical_rag.ingest_directory /app/examinations
+docker compose run --rm api python -m ingestion.ingest_directory /app/examinations
 ```
 
-Ingestion requires the OpenAI-compatible embedding endpoint configured by `EMBEDDING_BASE_URL` and `EMBEDDING_MODEL`. If the model service is unavailable, ingestion fails with an explicit error rather than silently creating fake vectors.
+`examinations/` is git-ignored and copied into the API image at build time, so rebuild the image after adding files there.
+
+PostgreSQL is written first and is always preserved. The Neo4j, Qdrant and entity-detection steps are non-fatal: if one fails (for example the embedding service is down), the run is still marked `succeeded` and the problem is recorded under `warnings` in its counters. No placeholder vectors are created. Inspect a run with `GET /api/v1/ingestion-runs/{ingestion_run_ref_code}`.
 
 ## Langflow Mode
 
-Custom components are mounted from `langflow/custom_components` into the Langflow container. They are grouped by mental model, for example `Clinical RAG / Ingestion`, `Clinical RAG / Retrieval`, `Clinical RAG / Query`, `Clinical RAG / Generation`, and `Clinical RAG / Memory`.
+Custom components are mounted from `langflow/custom_components` into the Langflow container.
 
-FastAPI can call Langflow flows when enabled:
+- **Chat** always runs the Langflow flow given by `LANGFLOW_CHAT_FLOW_ID`. Without it, `POST /api/v1/chat/query` returns a configuration error.
+- **Ingestion** runs in-process by default. It is routed to Langflow only when both `LANGFLOW_USE_FLOW_FOR_INGEST=true` and `LANGFLOW_INGEST_FLOW_ID` are set; if the flag is true but the id is empty, ingestion silently stays in-process.
+- `GET /api/v1/flows`, `GET /api/v1/flows/{id}`, `POST /api/v1/flows/{id}/run` and `POST /api/v1/flows/{id}/advanced-run` proxy to the Langflow REST API, including `output_component` and `session_id`, which the Langflow SDK does not expose.
 
 ```env
-LANGFLOW_USE_FLOW_FOR_CHAT=true
 LANGFLOW_CHAT_FLOW_ID=<flow_id>
-LANGFLOW_USE_FLOW_FOR_INGEST=true
+LANGFLOW_USE_FLOW_FOR_INGEST=false
 LANGFLOW_INGEST_FLOW_ID=<flow_id>
 ```
-
-If a flow mode is enabled without the corresponding flow id, the API returns a clear configuration error.
 
 ## Query API
 
@@ -108,4 +111,6 @@ curl -X POST http://localhost:8000/api/v1/chat/query \
   -d '{"patient_ref_code":"DR180001474","query":"Tóm tắt tình trạng bệnh gan"}'
 ```
 
-Internal query mode routes through structured retrieval, fetches full chunk text from PostgreSQL by `chunk_ref_code`, separates personalization memory from clinical evidence, and never reads full clinical text from Qdrant payload.
+Request: `query` (1-4000 characters, required), `patient_ref_code` and `session_id` (optional, letters, digits and `_ . : -` only). Response: `{"answer", "session_id", "flow_id"}`.
+
+`patient_ref_code` becomes the patient scope used by every retriever. Without it, patient-specific retrieval (SQL, graph, memory) returns nothing and only general knowledge is available.

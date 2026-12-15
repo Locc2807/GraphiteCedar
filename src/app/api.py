@@ -256,6 +256,12 @@ def _build_ingestion_service(
     )
 
 
+def build_ingestion_service(settings: Settings) -> IngestionService:
+    """Build an :class:`IngestionService` outside FastAPI (used by the CLI)."""
+    postgres, qdrant, neo4j = _build_db_services(settings)
+    return _build_ingestion_service(settings, postgres, qdrant, neo4j)
+
+
 # --------------------------------------------------------------------------- #
 #  FastAPI app + lifespan
 # --------------------------------------------------------------------------- #
