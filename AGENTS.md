@@ -11,7 +11,7 @@ When integrating external services (vector stores, LLMs, embedders, databases), 
 
 ## Environment And Runtime
 - All endpoints, credentials, image versions, collection names, and model names must come from `.env`/`.env.example`; do not hard-code them in code or Compose.
-- OpenAI-compatible LLM and embedding base URLs default to `http://host.docker.internal:20128/v1`; embedding model defaults to `BAAI/bge-m3`.
+- OpenAI-compatible LLM and embedding base URLs default to `http://host.docker.internal:20218/v1`; embedding model defaults to `BAAI/bge-m3`.
 - Docker Compose services are `api`, `postgres`, `qdrant`, `neo4j`, and `langflow`; containers reach host model services through `host.docker.internal` and Compose `extra_hosts`.
 - Documented setup is `docker compose up -d postgres qdrant neo4j`, then `docker compose run --rm api python -m clinical_rag.init_system`, then `docker compose up -d`.
 - The init command must be idempotent and create PostgreSQL tables, Neo4j constraints, and Qdrant collection `clinical_chunks`.

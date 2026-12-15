@@ -20,15 +20,15 @@ class Settings:
     neo4j_password: str = "password"
 
     # LLM (OpenAI-compatible)
-    openai_base_url: str = "http://host.docker.internal:20128/v1"
+    openai_base_url: str = "http://host.docker.internal:20218/v1"
     openai_api_key: str = "placeholder"
     openai_model: str = "langflow"
 
     # Embedding (OpenAI-compatible endpoint; model + dim set via env)
-    embedding_base_url: str = "https://integrate.api.nvidia.com/v1"
+    embedding_base_url: str = "http://host.docker.internal:20218/v1"
     embedding_api_key: str = "placeholder"
-    embedding_model: str = "nvidia/nv-embed-v1"
-    embedding_dimension: int = 4096
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_dimension: int = 1024
 
     # Reranker (NVIDIA)
     reranker_base_url: str = "https://integrate.api.nvidia.com/v1"
