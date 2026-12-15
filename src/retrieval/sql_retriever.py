@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import psycopg
 
 logger = logging.getLogger(__name__)
 
-# Tables this retriever is allowed to read.
+# Tables this retriever is allowed to read. Each one is shadowed at execution
+# time by a patient-scoped CTE (see ``_scope_sql``), so the SLM-generated SQL
+# can only ever see the rows of the requested patient.
 _ALLOWED_TABLES = {
     "examinations",
     "lab_items",
@@ -18,12 +21,54 @@ _ALLOWED_TABLES = {
     "image_reports",
 }
 
-# Forbidden keywords that must never appear in a SELECT.
-_FORBIDDEN_TOKENS = {
+# Whole-word SQL keywords that must never appear in a SELECT.
+_FORBIDDEN_WORDS = {
     "insert", "update", "delete", "drop", "alter", "truncate",
     "create", "grant", "revoke", "vacuum", "copy", "explain",
-    "with", "into", "set",
+    "with", "into", "set", "call", "do", "execute", "prepare",
+    "lock", "listen", "notify", "begin", "commit", "rollback",
+    "reset", "show", "analyze", "comment", "refresh", "cluster",
+    "reindex", "returning", "public", "information_schema",
 }
+
+# Identifiers that may be followed by "(" without being a function call.
+_KEYWORDS_BEFORE_PAREN = {
+    "select", "from", "where", "and", "or", "not", "on", "in", "exists",
+    "any", "all", "some", "as", "by", "when", "then", "else", "case",
+    "join", "union", "intersect", "except", "over", "partition", "order",
+    "group", "having", "limit", "offset", "using", "between", "like",
+    "ilike", "is", "values", "distinct", "filter", "inner", "outer",
+    "cross", "full", "natural", "lateral", "end", "numeric", "decimal",
+    "varchar", "char", "text", "int", "integer", "bigint", "float",
+    "timestamp", "interval",
+}
+
+# Read-only, side-effect-free functions the SLM may use.
+_SAFE_FUNCTIONS = {
+    "count", "sum", "avg", "min", "max", "coalesce", "nullif", "lower",
+    "upper", "trim", "length", "substr", "substring", "left", "right",
+    "round", "ceil", "ceiling", "floor", "abs", "cast", "date_trunc",
+    "to_char", "to_date", "extract", "age", "concat", "greatest",
+    "least", "row_number", "rank", "dense_rank", "lag", "lead",
+    "first_value", "last_value", "string_agg", "array_agg", "now",
+    "date",
+}
+
+_MAX_ROWS = 200
+_STATEMENT_TIMEOUT = "10s"
+
+_STRING_LITERAL_RE = re.compile(r"'(?:[^']|'')*'")
+_WORD_RE = re.compile(r"[a-z_][a-z0-9_]*")
+_CALL_RE = re.compile(r"([a-z_][a-z0-9_]*)\s*\(")
+_TOKEN_RE = re.compile(r"[a-z_][a-z0-9_]*|[(),.]")
+
+# Keywords that end a FROM list at the current parenthesis depth.
+_FROM_TERMINATORS = {
+    "where", "group", "order", "having", "limit", "offset", "union",
+    "intersect", "except", "on", "using", "window", "fetch",
+}
+# Functions whose parentheses may contain a non-relational FROM.
+_FROM_INSIDE_FUNCS = {"extract", "substring", "trim", "overlay", "position"}
 
 
 class SQLRetriever:
@@ -43,19 +88,18 @@ class SQLRetriever:
         if not analysis.get("retrieval_plan", {}).get("sql", False):
             return []
 
+        if not patient_ref_code:
+            logger.warning("SQL retrieval requires a patient scope; skipping.")
+            return []
+
         sql_query = analysis.get("sql_query", "") or ""
         if not sql_query:
-            # Fallback: generate a default query to fetch recent examinations
-            if patient_ref_code:
-                intent = analysis.get("intent_classification", "general")
-                sql_query = self._fallback_sql(intent, patient_ref_code)
-                logger.info("Using fallback SQL query for intent=%s patient=%s", intent, patient_ref_code)
-            else:
-                logger.warning("SQL retrieval requested but no sql_query provided by SLM.")
-                return []
+            intent = analysis.get("intent_classification", "general")
+            sql_query = self._fallback_sql(intent, patient_ref_code)
+            logger.info("Using fallback SQL query for intent=%s patient=%s", intent, patient_ref_code)
 
         # Replace $patient_ref_code placeholder if present (SLM may use Cypher-style params)
-        if patient_ref_code and "$patient_ref_code" in sql_query:
+        if "$patient_ref_code" in sql_query:
             safe_ref = patient_ref_code.replace("'", "''")
             sql_query = sql_query.replace("$patient_ref_code", f"'{safe_ref}'")
 
@@ -108,29 +152,119 @@ class SQLRetriever:
         )
 
     def _is_safe_select(self, sql: str) -> bool:
-        """Validate that the SQL is a read-only SELECT against allowed tables."""
+        """Validate that the SQL is a single read-only SELECT on allowed tables.
+
+        Defence in depth: this is a conservative pre-filter. The hard
+        guarantees (patient scope, read-only, no other tables) are enforced
+        again at execution time by ``_scope_sql`` and ``_execute``.
+        """
         stripped = sql.strip().rstrip(";").strip()
-        if not stripped.lower().startswith("select"):
+        if not stripped or "\x00" in stripped:
             return False
-        # Reject semicolons that would allow statement chaining.
-        if ";" in stripped:
+        # No statement chaining, comments, quoted identifiers, dollar quoting.
+        if any(tok in stripped for tok in (";", "--", "/*", '"', "$")):
             return False
-        lowered = stripped.lower()
-        for token in _FORBIDDEN_TOKENS:
-            if token in lowered:
+
+        without_literals = _STRING_LITERAL_RE.sub("''", stripped)
+        if "'" in without_literals.replace("''", ""):
+            return False  # unbalanced quote
+        lowered = without_literals.lower()
+        if not lowered.startswith("select"):
+            return False
+
+        words = set(_WORD_RE.findall(lowered))
+        if words & _FORBIDDEN_WORDS:
+            return False
+        if any(w.startswith("pg_") for w in words):
+            return False
+        if not words & _ALLOWED_TABLES:
+            return False
+
+        if not self._relations_allowed(lowered):
+            return False
+
+        # Every "name(" must be a keyword or an allow-listed function.
+        for name in _CALL_RE.findall(lowered):
+            if name not in _KEYWORDS_BEFORE_PAREN and name not in _SAFE_FUNCTIONS:
                 return False
-        # Ensure at least one allowed table is referenced.
-        if not any(tbl in lowered for tbl in _ALLOWED_TABLES):
-            return False
         return True
 
-    def _execute(self, sql: str, patient_ref_code: str | None) -> list[dict[str, Any]]:
-        """Execute the SELECT and return rows as dicts."""
+    @staticmethod
+    def _relations_allowed(lowered: str) -> bool:
+        """True when every relation after FROM / JOIN / "," is allow-listed."""
+        tokens = _TOKEN_RE.findall(lowered)
+        in_from = [False]       # per paren depth: inside a FROM list
+        ignore_from = [False]   # per paren depth: FROM belongs to extract() etc.
+        expect_rel = False
+        prev = ""
+        for idx, tok in enumerate(tokens):
+            if tok == "(":
+                in_from.append(False)
+                ignore_from.append(prev in _FROM_INSIDE_FUNCS)
+                expect_rel = False
+            elif tok == ")":
+                if len(in_from) > 1:
+                    in_from.pop()
+                    ignore_from.pop()
+                expect_rel = False
+            elif tok == ",":
+                if in_from[-1]:
+                    expect_rel = True
+            elif tok in ("from", "join"):
+                if tok == "from" and (ignore_from[-1] or prev == "distinct"):
+                    pass
+                else:
+                    in_from[-1] = True
+                    expect_rel = True
+            elif tok in _FROM_TERMINATORS:
+                in_from[-1] = False
+                expect_rel = False
+            elif tok == "select":
+                expect_rel = False
+            elif expect_rel and tok != ".":
+                nxt = tokens[idx + 1] if idx + 1 < len(tokens) else ""
+                if tok not in _ALLOWED_TABLES or nxt == ".":
+                    return False
+                expect_rel = False
+            prev = tok
+        return True
+
+    @staticmethod
+    def _scope_sql(sql: str) -> str:
+        """Prefix patient-scoped CTEs that shadow every allowed table.
+
+        Inside the returned query, ``examinations`` etc. are views restricted
+        to one patient (bound as the first ``%s``). Combined with an empty
+        ``search_path``, unshadowed tables simply do not resolve.
+        """
+        child = ", ".join(
+            f"{t} AS (SELECT t.* FROM public.{t} t "
+            f"WHERE t.examination_ref_code IN "
+            f"(SELECT examination_ref_code FROM examinations))"
+            for t in sorted(_ALLOWED_TABLES - {"examinations"})
+        )
+        ctes = (
+            "WITH examinations AS "
+            "(SELECT * FROM public.examinations WHERE patient_ref_code = %s), "
+            f"{child} "
+        )
+        # "%" in the user SQL (e.g. LIKE '%x%') must not be read as a placeholder.
+        return ctes + sql.strip().rstrip(";").replace("%", "%%")
+
+    def _execute(self, sql: str, patient_ref_code: str) -> list[dict[str, Any]]:
+        """Execute the SELECT read-only, scoped to one patient, with a timeout."""
+        scoped = self._scope_sql(sql)
         with psycopg.connect(self.postgres_dsn, connect_timeout=int(self.connect_timeout)) as conn:
+            conn.read_only = True
             with conn.cursor() as cur:
-                cur.execute(sql)
+                cur.execute(f"SET LOCAL statement_timeout = '{_STATEMENT_TIMEOUT}'")
+                cur.execute("SET LOCAL search_path TO ''")
+                cur.execute(scoped, (patient_ref_code,))
                 cols = [col.name for col in cur.description]
-                return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
+                return [
+                    dict(zip(cols, row, strict=True))
+                    for row in cur.fetchmany(_MAX_ROWS)
+                ]
 
     def _rows_to_candidates(
         self,
