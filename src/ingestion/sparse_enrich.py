@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 import time
 from typing import Any
 
 from config.config import get_settings
+from retrieval.sparse_encoder import SparseEncoder, SparseEncoderUnavailable
 from qdrant_client import QdrantClient as _QdrantClient
 from qdrant_client.models import PointStruct, SparseVector
 
@@ -51,24 +51,6 @@ def _scroll_all_points(
         if offset is None:
             break
     return all_points
-
-
-def _encode_sparse_batch(
-    model: Any, texts: list[str], batch_size: int
-) -> list[dict[int, float]]:
-    """Encode texts with BGE-M3 returning sparse lexical weights per text."""
-    all_weights: list[dict[int, float]] = []
-    for i in range(0, len(texts), batch_size):
-        batch = texts[i : i + batch_size]
-        output = model.encode(
-            batch,
-            batch_size=batch_size,
-            return_dense=False,
-            return_sparse=True,
-            max_length=8192,
-        )
-        all_weights.extend(output["lexical_weights"])
-    return all_weights
 
 
 def main() -> None:
@@ -110,16 +92,22 @@ def main() -> None:
         logger.info("No points to process. Done.")
         return
 
-    # 4. Lazy-import FlagEmbedding so module import doesn't trigger model load
+    # 4. Shared encoder (loads lazily; needs the optional 'sparse' extra)
     logger.info("Loading BGE-M3 model...")
     t0 = time.monotonic()
-    from FlagEmbedding import BGEM3FlagModel
-
-    model = BGEM3FlagModel(
-        os.environ.get("SPARSE_EMBEDDING_MODEL", "BAAI/bge-m3"),
-        use_fp16=True,
+    encoder = SparseEncoder()
+    try:
+        encoder.load()
+    except SparseEncoderUnavailable as exc:
+        logger.error(
+            "Cannot load the sparse encoder (%s). Install it with: pip install '.[sparse]'",
+            exc,
+        )
+        sys.exit(1)
+    logger.info(
+        "Model loaded in %.1fs (device=%s, fp16=%s, max_length=%d)",
+        time.monotonic() - t0, encoder.device, encoder.use_fp16, encoder.max_length,
     )
-    logger.info("Model loaded in %.1fs", time.monotonic() - t0)
 
     # 5. Batch encode sparse vectors
     texts = [p["text"] for p in valid]
@@ -127,7 +115,7 @@ def main() -> None:
     logger.info("Encoding %d texts in %d batches (batch_size=%d)", len(texts), total_batches, args.batch_size)
 
     t0 = time.monotonic()
-    sparse_weights = _encode_sparse_batch(model, texts, args.batch_size)
+    sparse_weights = encoder.encode(texts, batch_size=args.batch_size)
     logger.info("Sparse encoding done in %.1fs", time.monotonic() - t0)
 
     # 6. Batch upsert into Qdrant with both dense + sparse

@@ -55,7 +55,7 @@ class Settings:
     # Runtime
     examinations_dir: str = "/app/examinations"
     enable_startup_ingest: bool = False
-    hybrid_search_enabled: bool = True
+    hybrid_search_enabled: bool = False
     tenant_id: str = "default"
 
 
@@ -97,6 +97,6 @@ def get_settings() -> Settings:
         api_auth_disabled=_as_bool("API_AUTH_DISABLED", False),
         examinations_dir=os.getenv("EXAMINATIONS_DIR", Settings.examinations_dir),
         enable_startup_ingest=_as_bool("ENABLE_STARTUP_INGEST", False),
-        hybrid_search_enabled=_as_bool("HYBRID_SEARCH_ENABLED", True),
+        hybrid_search_enabled=_as_bool("HYBRID_SEARCH_ENABLED", False),
         tenant_id=os.getenv("TENANT_ID", Settings.tenant_id),
     )

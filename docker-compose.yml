@@ -1,6 +1,9 @@
 services:
   api:
-    build: .
+    build:
+      context: .
+      args:
+        INSTALL_SPARSE: ${INSTALL_SPARSE:-false}
     environment:
       PYTHONPATH: /app/src
       POSTGRES_DSN: ${POSTGRES_DSN:-postgresql://app:app@postgres:5432/graph_rag}
@@ -31,6 +34,10 @@ services:
       EXAMINATIONS_DIR: ${EXAMINATIONS_DIR:-/app/examinations}
       ENABLE_STARTUP_INGEST: ${ENABLE_STARTUP_INGEST:-false}
       HYBRID_SEARCH_ENABLED: ${HYBRID_SEARCH_ENABLED:-false}
+      EMBEDDING_USE_FP16: ${EMBEDDING_USE_FP16:-true}
+      EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
+      EMBEDDING_MAX_LENGTH: ${EMBEDDING_MAX_LENGTH:-512}
+      SPARSE_EMBEDDING_MODEL: ${SPARSE_EMBEDDING_MODEL:-BAAI/bge-m3}
       TENANT_ID: ${TENANT_ID:-default}
       API_KEYS: ${API_KEYS:-}
       API_AUTH_DISABLED: ${API_AUTH_DISABLED:-false}
@@ -131,6 +138,11 @@ services:
       RERANKER_BASE_URL: ${RERANKER_BASE_URL:-http://host.docker.internal:20218/v1}
       RERANKER_API_KEY: ${RERANKER_API_KEY:-placeholder}
       RERANKER_MODEL: ${RERANKER_MODEL:-placeholder-reranker}
+      HYBRID_SEARCH_ENABLED: ${HYBRID_SEARCH_ENABLED:-false}
+      EMBEDDING_USE_FP16: ${EMBEDDING_USE_FP16:-true}
+      EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
+      EMBEDDING_MAX_LENGTH: ${EMBEDDING_MAX_LENGTH:-512}
+      SPARSE_EMBEDDING_MODEL: ${SPARSE_EMBEDDING_MODEL:-BAAI/bge-m3}
     ports:
       - "127.0.0.1:${LANGFLOW_HOST_PORT:-17860}:7860"
     volumes:
@@ -138,7 +150,8 @@ services:
       - ./langflow/custom_components:/app/custom_components
       - ./src:/app/src:ro
     # Install the neo4j driver and the psycopg connection pool used by the retrievers.
-    command: ["sh", "-c", "pip install --quiet --no-cache-dir neo4j \"psycopg-pool>=3.2\" && exec langflow run"]
+    # SPARSE_PIP_PACKAGES (e.g. FlagEmbedding) is empty by default; set it only to enable hybrid search.
+    command: ["sh", "-c", "pip install --quiet --no-cache-dir neo4j \"psycopg-pool>=3.2\" ${SPARSE_PIP_PACKAGES:-} && exec langflow run"]
     depends_on:
       postgres:
         condition: service_healthy

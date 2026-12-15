@@ -17,8 +17,11 @@ dependencies = [
     "psycopg[binary,pool]>=3.2",
     "python-multipart>=0.0.9",
     "uvicorn>=0.30",
-    "flagembedding"
 ]
+
+[project.optional-dependencies]
+# BGE-M3 sparse vectors (hybrid search, ingestion.sparse_enrich). Pulls in torch.
+sparse = ["flagembedding"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

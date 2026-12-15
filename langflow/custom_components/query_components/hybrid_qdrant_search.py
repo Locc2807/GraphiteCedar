@@ -9,6 +9,9 @@ from lfx.io import BoolInput, HandleInput, IntInput, Output, StrInput
 from lfx.schema import Data, DataFrame
 from lfx.log.logger import logger
 
+from config.config import get_settings
+from retrieval.sparse_encoder import SparseEncoderUnavailable, get_sparse_encoder
+
 
 _qclient_lock = threading.Lock()
 
@@ -99,28 +102,33 @@ class HybridQdrantSearch(Component):
                 cls._qclient_key = key
             return cls._qclient
 
+    _sparse_unavailable_logged = False
+
     @classmethod
     def _get_bge_m3_model(cls, text: str) -> dict:
-        """Singleton helper to load BGE-M3 only once, compute, and return sparse lexical weights."""
-        from FlagEmbedding import BGEM3FlagModel
-        import os
+        """Sparse lexical weights for ``text`` from the shared, lazily loaded BGE-M3 encoder."""
+        return get_sparse_encoder().encode_one(text)
 
-        os.environ["HF_HUB_CACHE"] = os.path.expanduser("~/.cache/huggingface")
+    def _sparse_weights(self, query_text: str) -> dict:
+        """Sparse weights for hybrid search, or ``{}`` when hybrid search cannot be used.
 
-        if not hasattr(cls, "_sparse_model"):
-            use_fp16 = os.environ.get("EMBEDDING_USE_FP16", "true").lower() in ("true", "1", "yes")
-            device = os.environ.get("EMBEDDING_DEVICE", "cpu")
-
-            logger.info("[HybridQdrantSearch] Loading BGE-M3 for Sparse retrieval (device=%s)...", device)
-            cls._sparse_model = BGEM3FlagModel(
-                os.environ.get("SPARSE_EMBEDDING_MODEL", "BAAI/bge-m3"),
-                use_fp16=use_fp16,
-                device=device,
-                cache_dir=os.environ["HF_HUB_CACHE"],
-            )
-
-        result = cls._sparse_model.encode([text], return_dense=False, return_sparse=True)
-        return result.get("lexical_weights", [{}])[0] or {}
+        Hybrid search needs (a) the HYBRID_SEARCH_ENABLED switch on, (b) the optional
+        FlagEmbedding extra installed and (c) sparse vectors in the collection
+        (``python -m ingestion.sparse_enrich``). Missing (a) or (b) degrades to
+        dense-only search instead of failing the whole request.
+        """
+        if not (self.hybrid_search and get_settings().hybrid_search_enabled):
+            return {}
+        try:
+            return self._get_bge_m3_model(query_text)
+        except SparseEncoderUnavailable as exc:
+            if not HybridQdrantSearch._sparse_unavailable_logged:
+                HybridQdrantSearch._sparse_unavailable_logged = True
+                logger.warning(
+                    "Sparse encoder unavailable (%s); using dense-only search. "
+                    "Install the 'sparse' extra to enable hybrid search.", exc,
+                )
+            return {}
 
     def search(self) -> DataFrame:
         from qdrant_client import models
@@ -199,8 +207,10 @@ class HybridQdrantSearch(Component):
         # Get specified vector name (None means default unnamed vector)
         v_name = self.vector_name.strip() if self.vector_name else None
 
+        sparse_lexical = self._sparse_weights(query_text)
+
         # Dense-Only Search
-        if not self.hybrid_search:
+        if not sparse_lexical:
             resp = client.query_points(
                 collection_name=self.collection_name,
                 query=dense_vec,
@@ -213,7 +223,6 @@ class HybridQdrantSearch(Component):
             return DataFrame(results)
 
         # Hybrid Search (Dense + Sparse with RRF)
-        sparse_lexical = self._get_bge_m3_model(query_text)
         pairs = sorted(
             ((int(i), float(w)) for i, w in sparse_lexical.items()),
             key=lambda p: p[1],

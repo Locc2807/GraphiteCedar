@@ -4,7 +4,9 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install --no-cache-dir .
+# BGE-M3 sparse encoding needs torch (multi-GB); opt in with --build-arg INSTALL_SPARSE=true.
+ARG INSTALL_SPARSE=false
+RUN if [ "$INSTALL_SPARSE" = "true" ]; then pip install --no-cache-dir ".[sparse]"; else pip install --no-cache-dir .; fi
 COPY schemas ./schemas
 COPY prompts ./prompts
 COPY langflow ./langflow

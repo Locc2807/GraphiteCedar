@@ -89,6 +89,17 @@ docker compose run --rm api python -m ingestion.ingest_directory /app/examinatio
 
 PostgreSQL is written first and is always preserved. The Neo4j, Qdrant and entity-detection steps are non-fatal: if one fails (for example the embedding service is down), the run is still marked `succeeded` and the problem is recorded under `warnings` in its counters. No placeholder vectors are created. Inspect a run with `GET /api/v1/ingestion-runs/{ingestion_run_ref_code}`.
 
+## Hybrid (dense + sparse) search
+
+Search is dense-only by default. Hybrid search adds BGE-M3 sparse vectors fused with RRF; it needs the optional `sparse` extra (`flagembedding`, which pulls in torch and a ~2 GB model), so the default images stay small. To enable it:
+
+1. Set `HYBRID_SEARCH_ENABLED=true`.
+2. Langflow container: set `SPARSE_PIP_PACKAGES=FlagEmbedding` (installed on container start).
+3. API image (for the enrichment CLI): build with `INSTALL_SPARSE=true`, then run `docker compose run --rm api python -m ingestion.sparse_enrich`. Ingestion itself writes dense vectors only, so re-run the CLI after ingesting new files.
+4. Optional: `EMBEDDING_DEVICE=cuda` (fp16 is used only on CUDA), `EMBEDDING_MAX_LENGTH`, `SPARSE_EMBEDDING_MODEL`.
+
+If hybrid search is requested but the extra is missing or the model cannot be loaded, the search logs one warning and falls back to dense-only instead of failing.
+
 ## Langflow Mode
 
 Custom components are mounted from `langflow/custom_components` into the Langflow container.
