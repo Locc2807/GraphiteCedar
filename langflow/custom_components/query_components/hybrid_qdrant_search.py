@@ -119,8 +119,8 @@ class HybridQdrantSearch(Component):
             query_text = str(q or "")
 
         if not query_text.strip():
-            logger.warning("Search query is empty! Falling back to dummy string.")
-            query_text = "sample text"
+            logger.warning("Search query is empty; returning no results.")
+            return DataFrame([])
 
         # Extract analysis payload for filters
         raw: dict = {}
@@ -193,7 +193,7 @@ class HybridQdrantSearch(Component):
             return DataFrame(results)
 
         # Hybrid Search (Dense + Sparse with RRF)
-        sparse_lexical = self._get_bge_m3_sparse(query_text)
+        sparse_lexical = self._get_bge_m3_model(query_text)
         pairs = sorted(
             ((int(i), float(w)) for i, w in sparse_lexical.items()),
             key=lambda p: p[1],
@@ -219,6 +219,7 @@ class HybridQdrantSearch(Component):
             collection_name=self.collection_name,
             prefetch=[dense_prefetch, sparse_prefetch],
             query=models.FusionQuery(fusion=models.Fusion.RRF),
+            query_filter=query_filter,
             limit=k,
             with_payload=True,
         )
