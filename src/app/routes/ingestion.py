@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from config.config import Settings
-from ingestion.service import IngestionService
+from ingestion.service import RUN_STATUSES, IngestionService
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +83,37 @@ async def ingest_directory(request: Request) -> dict[str, Any]:
 
     runs = service.ingest_directory(directory)
     return {"runs": runs}
+
+
+@router.get("/api/v1/ingestion-runs")
+def list_runs(
+    request: Request, status: str | None = None, limit: int = 50
+) -> dict[str, Any]:
+    """List runs; ``status`` is comma separated (e.g. ``partial,failed``)."""
+    statuses: tuple[str, ...] | None = None
+    if status:
+        statuses = tuple(s.strip() for s in status.split(",") if s.strip())
+        bad = [s for s in statuses if s not in RUN_STATUSES]
+        if bad:
+            raise HTTPException(422, f"unknown status: {', '.join(bad)}")
+    if not 1 <= limit <= 500:
+        raise HTTPException(422, "limit must be between 1 and 500")
+    runs = request.app.state.postgres.list_ingestion_runs(statuses, limit)
+    return {"runs": [dict(r) for r in runs]}
+
+
+@router.post("/api/v1/ingestion-runs/{ingestion_run_ref_code}/reconcile")
+def reconcile_run(
+    request: Request, ingestion_run_ref_code: str
+) -> dict[str, Any]:
+    """Retry the Neo4j/Qdrant/entity steps of a partial or failed run."""
+    service = _get_service(request)
+    try:
+        return service.reconcile_run(ingestion_run_ref_code)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.get("/api/v1/ingestion-runs/{ingestion_run_ref_code}")

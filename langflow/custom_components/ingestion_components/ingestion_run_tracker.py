@@ -43,7 +43,7 @@ class IngestionRunTracker(Component):
         DropdownInput(
             name="status",
             value="processing",
-            options=["processing", "succeeded", "failed"],
+            options=["processing", "succeeded", "partial", "failed"],
         ),
         StrInput(
             name="error_message",

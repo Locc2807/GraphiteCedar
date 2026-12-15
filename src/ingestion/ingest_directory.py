@@ -32,6 +32,15 @@ def main() -> None:
         for r in failed:
             filename = r.get("filename") or r.get("file_ref_code") or "?"
             print(f"  FAILED {filename}: {r.get('error', 'unknown error')}")
+    partial = [r for r in runs if r.get("status") == "partial"]
+    for r in partial:
+        print(
+            f"  PARTIAL {r.get('ingestion_run_ref_code')}: "
+            f"failed steps {', '.join(r.get('failed_steps', []))} "
+            "(retry: python -m ingestion.reconcile)"
+        )
+    if failed or partial:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -136,6 +136,37 @@ class PostgresRepository:
             )
             return cur.fetchone()
 
+    def list_ingestion_runs(
+        self, statuses: tuple[str, ...] | list[str] | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """List runs (newest first), optionally filtered by status."""
+        sql = "SELECT * FROM ingestion_runs"
+        params: list[Any] = []
+        if statuses:
+            sql += " WHERE status = ANY(%s)"
+            params.append(list(statuses))
+        sql += " ORDER BY started_at DESC LIMIT %s"
+        params.append(int(limit))
+        with (
+            self._connect() as conn,
+            conn.cursor(row_factory=self.psycopg.rows.dict_row) as cur,
+        ):
+            cur.execute(sql, params)
+            return list(cur.fetchall())
+
+    def get_raw_artifact(self, file_ref_code: str) -> dict[str, Any] | None:
+        """Return filename, patient_ref_code and raw_json of a stored file."""
+        with (
+            self._connect() as conn,
+            conn.cursor(row_factory=self.psycopg.rows.dict_row) as cur,
+        ):
+            cur.execute(
+                "SELECT file_ref_code, filename, patient_ref_code, raw_json "
+                "FROM raw_artifacts WHERE file_ref_code = %s",
+                (file_ref_code,),
+            )
+            return cur.fetchone()
+
     # ------------------------------------------------------------------
     # Normalized bundle upsert
     # ------------------------------------------------------------------

@@ -102,7 +102,7 @@ Each chunk is wrapped in a `Data` object with flat fields: `text`, `chunk_ref_co
 ### Stage 8. Ingestion Run Tracking
 **IngestionRunTracker** instances (used twice — start and end):
 - At start: `status="processing"` creates an `ingestion_runs` row.
-- At end: `status="succeeded"` or `status="failed"` updates with counters and any error message.
+- At end: `status="succeeded"`, `"partial"` (a Neo4j/Qdrant/entity step failed; retry via reconcile) or `"failed"` updates with counters and any error message.
 - The `file_ref_code` and `ingestion_run_ref_code` are passed as StrInputs.
 
 ## Idempotency & Failure Semantics

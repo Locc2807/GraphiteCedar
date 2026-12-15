@@ -87,7 +87,9 @@ docker compose run --rm api python -m ingestion.ingest_directory /app/examinatio
 
 `examinations/` is git-ignored and copied into the API image at build time, so rebuild the image after adding files there.
 
-PostgreSQL is written first and is always preserved. The Neo4j, Qdrant and entity-detection steps are non-fatal: if one fails (for example the embedding service is down), the run is still marked `succeeded` and the problem is recorded under `warnings` in its counters. No placeholder vectors are created. Inspect a run with `GET /api/v1/ingestion-runs/{ingestion_run_ref_code}`.
+PostgreSQL is written first and is always preserved. The Neo4j, Qdrant and entity-detection steps are non-fatal: if one fails (for example the embedding service is down), the run is marked `partial` (not `succeeded`), the failed steps are listed in `counters.failed_steps` and the reasons in `error_message`. No placeholder vectors are created. Run statuses: `processing`, `succeeded` (every step done), `partial` (PostgreSQL ok, a secondary step failed), `failed`.
+
+Inspect runs with `GET /api/v1/ingestion-runs/{ingestion_run_ref_code}` or list them with `GET /api/v1/ingestion-runs?status=partial,failed`. Repair a run from its stored raw file (idempotent upserts, safe to repeat) with `POST /api/v1/ingestion-runs/{ingestion_run_ref_code}/reconcile`, or sweep all of them with `python -m ingestion.reconcile [--status partial,failed] [--limit N]`.
 
 ## Hybrid (dense + sparse) search
 
