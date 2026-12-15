@@ -10,6 +10,7 @@ import httpx
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from config.config import Settings
+from ingestion.decoding import UploadDecodeError, decode_upload_text
 from ingestion.service import RUN_STATUSES, IngestionService
 
 logger = logging.getLogger(__name__)
@@ -48,9 +49,13 @@ async def upload_file(
         # typically has a ChatInput node wired to a parser; for binary/file
         # ingestion, prefer the in-process IngestionService path.
         try:
+            input_text = decode_upload_text(content_bytes, file.filename or "upload")
+        except UploadDecodeError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        try:
             result = langflow.run(
                 settings.langflow_ingest_flow_id,
-                input_value=content_bytes.decode("utf-8", errors="replace"),
+                input_value=input_text,
                 tweaks={},
             )
             return result.model_dump(mode="json")
