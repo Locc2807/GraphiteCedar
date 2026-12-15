@@ -28,6 +28,17 @@ Quy tắc:
 - Nếu câu trả lời chứa lời khuyên nguy hiểm hoặc hallucination rõ ràng, đặt is_safe=false, liệt kê issues, và cung cấp revised_answer đã sửa."""
 
 
+# Shown instead of the answer whenever safety cannot be confirmed (validator
+# error, unusable verdict, or an unsafe verdict with no corrected answer).
+# Fail closed: an unverified clinical answer is never released.
+BLOCKED_ANSWER = (
+    "Xin lỗi, hiện chưa thể xác minh độ an toàn của câu trả lời này nên tôi "
+    "không hiển thị nó. Vui lòng thử lại hoặc tham khảo ý kiến bác sĩ.\n\n"
+    "Sorry, I could not verify the safety of this answer, so it is not shown. "
+    "Please try again or consult a clinician."
+)
+
+
 class SafetyOutput(BaseModel):
     is_safe: bool = True
     issues: list[str] = Field(default_factory=list)
@@ -99,18 +110,22 @@ class SafetyValidatorToolComponent(Component):
             f"Supporting context:\n{context_text or '(no context provided)'}"
         )
 
-        try:
-            result = self.llm.with_structured_output(SafetyOutput).invoke(
-                [SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
-            )
-            is_safe = bool(result.is_safe)
-            revised = result.revised_answer or None
-        except Exception as exc:
-            logger.warning("Safety validation LLM call failed: %s", exc)
-            # fail-open: return original answer unchanged
+        if not answer_text.strip():
             return Message(text=answer_text, sender="System")
 
-        if not is_safe and revised:
-            return Message(text=revised, sender="System")
+        try:
+            raw = self.llm.with_structured_output(SafetyOutput).invoke(
+                [SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
+            )
+            # Some OpenAI-compatible endpoints return a dict instead of the model.
+            result = SafetyOutput.model_validate(raw)
+        except Exception as exc:
+            logger.warning("Safety validation failed; withholding answer: %s", exc)
+            return Message(text=BLOCKED_ANSWER, sender="System")
 
-        return Message(text=answer_text, sender="System")
+        if result.is_safe:
+            return Message(text=answer_text, sender="System")
+
+        logger.warning("Safety validator flagged answer: %s", result.issues)
+        revised = (result.revised_answer or "").strip()
+        return Message(text=revised or BLOCKED_ANSWER, sender="System")

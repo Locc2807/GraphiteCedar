@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from config.clients import Neo4jClient
@@ -15,6 +16,30 @@ _GENERIC_FALLBACK_CYPHER: str = """
     ORDER BY e.date DESC
     LIMIT $limit
 """
+
+
+# Whole-word Cypher keywords that write, change schema/permissions, run
+# procedures or switch database. None may appear in SLM-generated Cypher.
+_FORBIDDEN_WORDS = {
+    "create", "merge", "delete", "detach", "set", "remove", "drop",
+    "foreach", "load", "call", "yield", "use", "show", "terminate",
+    "grant", "deny", "revoke", "alter", "rename", "constraint", "index",
+}
+_ALLOWED_FIRST_WORDS = {"match", "optional", "with", "unwind", "return"}
+
+# Labels holding per-patient data: a query touching them (or any
+# unlabelled / unknown label) must be bound to $patient_ref_code.
+_KNOWLEDGE_LABELS = {"drug", "disease", "symptom", "labmarker", "guideline"}
+_KNOWLEDGE_RELS = {
+    "treats", "contraindicated_for", "causes", "has_lab_marker",
+    "interacts_with", "recommends", "is_a",
+}
+
+_STRING_RE = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
+_WORD_RE = re.compile(r"[a-z_][a-z0-9_]*")
+_TAG_RE = re.compile(r":\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*\|\s*:?\s*[A-Za-z_][A-Za-z0-9_]*)*)")
+_UNTYPED_REL_RE = re.compile(r"\[[^\]:]*\]|--")
+_LITERAL_PATIENT_RE = re.compile(r"patient_ref_code\s*(?::|=)\s*(?:\'|\")", re.IGNORECASE)
 
 
 class GraphRetriever:
@@ -64,6 +89,14 @@ class GraphRetriever:
             logger.info("Empty graph_query — using generic fallback.")
             effective_query = _GENERIC_FALLBACK_CYPHER
 
+        if not using_fallback and not self._is_safe_cypher(effective_query):
+            logger.warning(
+                "Rejected unsafe Cypher (%s); using generic fallback.",
+                effective_query[:200],
+            )
+            effective_query = _GENERIC_FALLBACK_CYPHER
+            using_fallback = True
+
         params: dict[str, Any] = {
             "patient_ref_code": patient_ref_code,
             "limit": limit,
@@ -82,6 +115,47 @@ class GraphRetriever:
 
         intent = "general" if using_fallback else "graph_query"
         return self._records_to_evidence(records, intent)
+
+    @staticmethod
+    def _is_safe_cypher(cypher: str) -> bool:
+        """True only for a single, read-only, patient-scoped Cypher query.
+
+        Defence in depth on top of the READ-mode transaction in
+        ``Neo4jClient.execute_query``. Rules:
+
+        * one statement, no comments or backtick-quoted identifiers;
+        * no write / schema / procedure / USE / SHOW keywords;
+        * if it references ``$patient_ref_code`` it must not also hard-code a
+          patient code literal;
+        * if it does not, it may only touch knowledge-graph labels and
+          knowledge relationship types (never patient data).
+        """
+        text = cypher.strip().rstrip(";").strip()
+        if not text or any(tok in text for tok in (";", "//", "/*", "`")):
+            return False
+
+        bare = _STRING_RE.sub("''", text)
+        if "'" in bare.replace("''", "") or '"' in bare:
+            return False  # unbalanced quote
+        lowered = bare.lower()
+        words = _WORD_RE.findall(lowered)
+        if not words or words[0] not in _ALLOWED_FIRST_WORDS:
+            return False
+        if set(words) & _FORBIDDEN_WORDS:
+            return False
+        if any(w.startswith(("apoc", "dbms", "db_")) for w in words):
+            return False
+
+        if "$patient_ref_code" in lowered:
+            return not _LITERAL_PATIENT_RE.search(bare)
+
+        # Not bound to a patient: knowledge graph only.
+        tags: set[str] = set()
+        for group in _TAG_RE.findall(lowered):
+            tags.update(t.strip(" :") for t in group.split("|"))
+        if not tags or not tags <= (_KNOWLEDGE_LABELS | _KNOWLEDGE_RELS):
+            return False
+        return not _UNTYPED_REL_RE.search(lowered)
 
     def _records_to_evidence(
         self,

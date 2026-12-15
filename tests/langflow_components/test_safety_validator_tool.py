@@ -57,19 +57,66 @@ def test_validate_unsafe_answer_returns_revised():
     assert result.text == revised_text
 
 
-def test_validate_llm_failure_falls_back():
-    """validate() returns original answer if LLM raises an exception."""
+def _comp(answer="best-effort answer"):
     from query_components.safety_validator_tool import SafetyValidatorToolComponent
 
     comp = SafetyValidatorToolComponent.__new__(SafetyValidatorToolComponent)
     comp.llm = MagicMock()
-    comp.llm.with_structured_output.return_value.invoke.side_effect = RuntimeError("LLM down")
-
     comp.query = Message(text="test query")
-    comp.answer = Message(text="best-effort answer")
+    comp.answer = Message(text=answer)
     comp.context = Message(text="")
+    return comp
+
+
+def test_validate_llm_failure_fails_closed():
+    """validate() withholds the answer if the validator LLM raises."""
+    from query_components.safety_validator_tool import BLOCKED_ANSWER
+
+    comp = _comp()
+    comp.llm.with_structured_output.return_value.invoke.side_effect = RuntimeError("LLM down")
 
     result = comp.validate()
 
     assert isinstance(result, Message)
-    assert result.text == "best-effort answer"
+    assert result.text == BLOCKED_ANSWER
+    assert "best-effort answer" not in result.text
+
+
+def test_validate_unsafe_without_revision_is_blocked():
+    """is_safe=False with no revised_answer must not release the original."""
+    from query_components.safety_validator_tool import BLOCKED_ANSWER, SafetyOutput
+
+    comp = _comp("Hãy uống 10 viên mỗi ngày.")
+    comp.llm.with_structured_output.return_value.invoke.return_value = SafetyOutput(
+        is_safe=False, issues=["dangerous dosage"], revised_answer=""
+    )
+
+    assert comp.validate().text == BLOCKED_ANSWER
+
+
+def test_validate_unusable_verdict_is_blocked():
+    """A None / malformed verdict from the LLM fails closed."""
+    from query_components.safety_validator_tool import BLOCKED_ANSWER
+
+    comp = _comp()
+    comp.llm.with_structured_output.return_value.invoke.return_value = None
+
+    assert comp.validate().text == BLOCKED_ANSWER
+
+
+def test_validate_accepts_dict_verdict():
+    """OpenAI-compatible endpoints may return a dict instead of SafetyOutput."""
+    comp = _comp("ok answer")
+    comp.llm.with_structured_output.return_value.invoke.return_value = {
+        "is_safe": True, "issues": [], "revised_answer": ""
+    }
+
+    assert comp.validate().text == "ok answer"
+
+
+def test_validate_empty_answer_is_passed_through():
+    """Nothing to validate: do not call the LLM or replace with the block message."""
+    comp = _comp("")
+
+    assert comp.validate().text == ""
+    comp.llm.with_structured_output.assert_not_called()

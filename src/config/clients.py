@@ -286,10 +286,26 @@ class Neo4jClient:
                 edge_count += 1
         return edge_count
 
-    def execute_query(self, cypher: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        with self.driver.session() as session:
-            result = session.run(cypher, params or {})
-            return [record.data() for record in result]
+    def execute_query(
+        self,
+        cypher: str,
+        params: dict[str, Any] | None = None,
+        *,
+        timeout: float = 10.0,
+    ) -> list[dict[str, Any]]:
+        """Run a Cypher query in a READ transaction with a server-side timeout.
+
+        This is the entry point for free-form (SLM-generated) Cypher, so it must
+        never be able to write: the transaction is routed as read-only and the
+        server rejects any write clause. Writes go through ``upsert_*`` methods.
+        """
+        from neo4j import Query
+
+        def _work(tx):
+            return [record.data() for record in tx.run(Query(cypher, timeout=timeout), params or {})]
+
+        with self.driver.session(default_access_mode="r") as session:
+            return session.execute_read(_work)
 
     def health(self) -> bool:
         with self.driver.session() as session:
