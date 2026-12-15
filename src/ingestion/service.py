@@ -89,7 +89,7 @@ class IngestionService:
 
             # 3b. Upsert normalized bundle to PostgreSQL
             self.postgres.upsert_normalized_bundle(bundle, file_ref_code)
-            chunks = build_chunks(bundle)
+            chunks = build_chunks(bundle, tenant_id=self.tenant_id)
 
             # 4. Build graph projection -> Neo4j (non-fatal)
             graph = build_graph_projection(bundle)

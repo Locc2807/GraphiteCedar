@@ -51,18 +51,30 @@ docker compose run --rm api python -m clinical_rag.init_system
 
 This command applies `schemas/postgres_schema.sql`, creates Neo4j constraints, detects embedding dimensions from the configured embedding service, and creates Qdrant collection `clinical_chunks`.
 
+## Authentication
+
+Every route except `/health`, `/ready` and `/startup-error` requires an API key:
+
+```bash
+# .env
+API_KEYS=<comma-separated keys>     # python -c "import secrets;print(secrets.token_urlsafe(32))"
+curl -H "X-API-Key: <key>" http://localhost:8000/api/v1/flows
+```
+
+With no `API_KEYS` the protected routes return `503` (fail closed). For local development only, `API_AUTH_DISABLED=true` turns authentication off. Keys identify the caller; they do not restrict which patients a caller may query.
+
 ## Upload And Ingest
 
 Upload one real clinical JSON file:
 
 ```bash
-curl -F "file=@examinations/DR180001474.json" http://localhost:8000/api/v1/files/upload
+curl -H "X-API-Key: $API_KEY" -F "file=@examinations/DR180001474.json" http://localhost:8000/api/v1/files/upload
 ```
 
 Ingest the configured directory:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/files/ingest-directory
+curl -X POST -H "X-API-Key: $API_KEY" http://localhost:8000/api/v1/files/ingest-directory
 ```
 
 Or run the CLI inside the API container:
@@ -92,7 +104,7 @@ If a flow mode is enabled without the corresponding flow id, the API returns a c
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/chat/query \
-  -H "Content-Type: application/json" \
+  -H "Content-Type: application/json" -H "X-API-Key: $API_KEY" \
   -d '{"patient_ref_code":"DR180001474","query":"Tóm tắt tình trạng bệnh gan"}'
 ```
 

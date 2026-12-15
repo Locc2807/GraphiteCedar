@@ -32,6 +32,8 @@ services:
       ENABLE_STARTUP_INGEST: ${ENABLE_STARTUP_INGEST:-false}
       HYBRID_SEARCH_ENABLED: ${HYBRID_SEARCH_ENABLED:-false}
       TENANT_ID: ${TENANT_ID:-default}
+      API_KEYS: ${API_KEYS:-}
+      API_AUTH_DISABLED: ${API_AUTH_DISABLED:-false}
     ports:
       - "${API_HOST_PORT:-8000}:8000"
     restart: unless-stopped

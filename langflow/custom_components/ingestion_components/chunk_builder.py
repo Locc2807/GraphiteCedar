@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 
+from config.config import get_settings
 from config.models import (
     DrugItem,
     ImageReport,
@@ -87,7 +88,7 @@ class ChunkBuilder(Component):
             return []
 
         try:
-            chunks = build_chunks(bundle)
+            chunks = build_chunks(bundle, tenant_id=get_settings().tenant_id)
         except Exception:
             logger.exception("build_chunks failed")
             return []

@@ -29,9 +29,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from .routes import chat, flows, health, ingestion
+from .security import require_api_key
 
 from config.clients import (
     Embedder,
@@ -341,10 +342,13 @@ def create_app(
         app = FastAPI(title="Healthcare Graph RAG API", lifespan=lifespan)
         app.state.settings = settings
 
+    # Health probes stay open; everything that reads or writes clinical data,
+    # or can run Langflow flows, requires an API key.
+    protected = [Depends(require_api_key)]
     app.include_router(health.router)
-    app.include_router(ingestion.router)
-    app.include_router(chat.router)
-    app.include_router(flows.router)
+    app.include_router(ingestion.router, dependencies=protected)
+    app.include_router(chat.router, dependencies=protected)
+    app.include_router(flows.router, dependencies=protected)
     return app
 
 

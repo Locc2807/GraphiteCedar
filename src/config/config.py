@@ -47,6 +47,11 @@ class Settings:
     langflow_ingest_flow_id: str = ""
     langflow_use_flow_for_ingest: bool = False
 
+    # API authentication (X-API-Key). Fail closed: with no keys configured the
+    # protected routes answer 503, unless API_AUTH_DISABLED=true (local dev only).
+    api_keys: tuple[str, ...] = ()
+    api_auth_disabled: bool = False
+
     # Runtime
     examinations_dir: str = "/app/examinations"
     enable_startup_ingest: bool = False
@@ -56,6 +61,10 @@ class Settings:
 
 def _as_bool(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).lower() in {"1", "true", "yes", "on"}
+
+
+def _as_list(name: str) -> tuple[str, ...]:
+    return tuple(v.strip() for v in os.getenv(name, "").split(",") if v.strip())
 
 
 def get_settings() -> Settings:
@@ -84,6 +93,8 @@ def get_settings() -> Settings:
         langflow_chat_flow_id=os.getenv("LANGFLOW_CHAT_FLOW_ID", Settings.langflow_chat_flow_id),
         langflow_ingest_flow_id=os.getenv("LANGFLOW_INGEST_FLOW_ID", Settings.langflow_ingest_flow_id),
         langflow_use_flow_for_ingest=_as_bool("LANGFLOW_USE_FLOW_FOR_INGEST", False),
+        api_keys=_as_list("API_KEYS"),
+        api_auth_disabled=_as_bool("API_AUTH_DISABLED", False),
         examinations_dir=os.getenv("EXAMINATIONS_DIR", Settings.examinations_dir),
         enable_startup_ingest=_as_bool("ENABLE_STARTUP_INGEST", False),
         hybrid_search_enabled=_as_bool("HYBRID_SEARCH_ENABLED", True),

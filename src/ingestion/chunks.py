@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 
 from config.models import ClinicalChunk, NormalizedClinicalBundle
 
@@ -35,7 +36,12 @@ def _chunk(
     )
 
 
-def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
+def build_chunks(
+    bundle: NormalizedClinicalBundle,
+    *,
+    tenant_id: str = "default",
+) -> list[ClinicalChunk]:
+    """Build searchable chunks, stamping every chunk with ``tenant_id``."""
     chunks: list[ClinicalChunk] = []
     items_by_panel: dict[str, list] = {}
     for item in bundle.lab_items:
@@ -213,4 +219,4 @@ def build_chunks(bundle: NormalizedClinicalBundle) -> list[ClinicalChunk]:
                     )
                 )
 
-    return chunks
+    return [replace(chunk, tenant_id=tenant_id) for chunk in chunks]
