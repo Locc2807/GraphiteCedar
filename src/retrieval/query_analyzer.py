@@ -42,11 +42,11 @@ Phân tích truy vấn người dùng và trả về kế hoạch truy xuất c�
 - Nếu truy vấn y tế chung, câu hỏi lý thuyết hoặc giáo dục bệnh lý không liên quan đến bệnh nhân cụ thể (ví dụ: "Viêm gan B là gì?", "Tác dụng phụ của Aspirin là gì?"), đặt patient_scope="" (chuỗi rỗng) hoặc null. KHÔNG cố gắng gắn mã bệnh nhân vào các câu hỏi dạng này.
 
 === Schema PostgreSQL (CHỈ dùng các tên bảng này) ===
-patients(patient_ref_code TEXT PK, tenant_id TEXT, last_seen_at TIMESTAMP, updated_at TIMESTAMP)
 examinations(
   examination_ref_code TEXT PK,
   patient_ref_code TEXT NOT NULL,   -- Cột neo DUY NHẤT để lọc bệnh nhân
   date_of_examination DATE,
+  address TEXT, cause_of_examination TEXT,
   medical_history TEXT,             -- Ví dụ: "Viêm gan B"
   pathological TEXT,
   diagnose TEXT,                    -- Chẩn đoán chính, ví dụ: "Viêm gan virus B mạn tính"
@@ -54,12 +54,16 @@ examinations(
   blood_pressure_systolic INT,      -- Ví dụ: 135
   blood_pressure_diastolic INT,     -- Ví dụ: 63
   heart_rate TEXT, temperature TEXT,
-  breathing_rate TEXT, weight TEXT, height TEXT, bmi TEXT
+  breathing_rate TEXT, weight TEXT, height TEXT, bmi TEXT,
+  examined_by TEXT, examined_by_name TEXT, site_code TEXT
 )
-lab_panels(test_ref_code TEXT PK, examination_ref_code TEXT, action_name TEXT)
+lab_panels(
+  test_ref_code TEXT PK, examination_ref_code TEXT,
+  test_code TEXT, examination_code TEXT, action_code TEXT, action_name TEXT
+)
 lab_items(
   test_item_ref_code TEXT PK, test_ref_code TEXT, examination_ref_code TEXT,
-  date_of_examination DATE, action_name TEXT,
+  date_of_examination DATE, action_code TEXT, action_name TEXT,
   canonical_name TEXT,              -- Tên chỉ số xét nghiệm, ví dụ: "ALT", "AST"
   result TEXT,                      -- Giá trị kết quả dạng text
   unit TEXT, normal_value TEXT
@@ -67,18 +71,26 @@ lab_items(
 prescriptions(drug_ref_code TEXT PK, examination_ref_code TEXT, notes TEXT)
 drug_items(
   drug_item_ref_code TEXT PK, drug_ref_code TEXT, examination_ref_code TEXT,
+  item_order INT, unit_code TEXT, unit_name TEXT,
+  supplies_code TEXT, supplies_name TEXT,
   canonical_drug_name TEXT,         -- Tên thuốc, ví dụ: "Boganic"
   quantity TEXT,                    -- Ví dụ: "20 viên"
   uses TEXT
 )
-image_reports(image_analyse_ref_code TEXT PK, examination_ref_code TEXT, action_name TEXT, summary TEXT)
+image_reports(
+  image_analyse_ref_code TEXT PK, examination_ref_code TEXT,
+  date_of_examination DATE, action_code TEXT, action_name TEXT,
+  request TEXT, summary TEXT, image_links JSONB
+)
 
 === Quy tắc SQL ===
 - CHỈ dùng SELECT.
-- CHỈ tham chiếu các bảng liệt kê ở trên.
+- CHỈ tham chiếu 6 bảng liệt kê ở trên. Các bảng khác (kể cả patients, memory_*, chat_*) KHÔNG truy vấn được.
 - KHÔNG dùng bảng không tồn tại như Patient, Diagnosis, Vital, Medication (số ít), LabResult, ImagingReport.
 - KHÔNG dùng cột không tồn tại như patient_ref_code trên bảng con, result_raw, result_num, quantity_raw, quantity_num.
-- Để lọc theo bệnh nhân: JOIN bảng con qua examinations (ví dụ: JOIN examinations e ON li.examination_ref_code = e.examination_ref_code WHERE e.patient_ref_code = '<code>').
+- Để lọc theo bệnh nhân: JOIN bảng con qua examinations (ví dụ: JOIN examinations e ON li.examination_ref_code = e.examination_ref_code WHERE e.patient_ref_code = '<code>'). Hệ thống cũng tự giới hạn kết quả theo bệnh nhân hiện tại.
+- KHÔNG dùng WITH/CTE, chú thích (-- hoặc /* */), dấu chấm phẩy, tên đặt trong dấu nháy kép, hay tên có tiền tố schema (public.x).
+- CHỈ dùng các hàm: COUNT, SUM, AVG, MIN, MAX, COALESCE, NULLIF, LOWER, UPPER, TRIM, LENGTH, SUBSTR, SUBSTRING, LEFT, RIGHT, ROUND, CEIL, FLOOR, ABS, CAST, DATE_TRUNC, TO_CHAR, TO_DATE, EXTRACT, AGE, CONCAT, GREATEST, LEAST, ROW_NUMBER, RANK, DENSE_RANK, LAG, LEAD, STRING_AGG, ARRAY_AGG, NOW. Hàm khác sẽ bị từ chối.
 - Huyết áp: dùng examinations.blood_pressure_systolic / examinations.blood_pressure_diastolic.
 - Chẩn đoán/tiền sử: dùng examinations.diagnose / examinations.medical_history.
 - Tên thuốc: dùng drug_items.canonical_drug_name.
