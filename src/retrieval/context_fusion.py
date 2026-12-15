@@ -72,3 +72,25 @@ def fuse_context(
         "memory_context": memory_context,
         "all_candidates": merged,
     }
+
+
+def render_context(fused: dict[str, Any]) -> str:
+    """Render the dict returned by :func:`fuse_context` as the prompt context text."""
+    parts: list[str] = []
+
+    clinical_context = fused.get("clinical_context", [])
+    if clinical_context:
+        parts.append("=== Ngữ cảnh y khoa ===")
+        parts.extend(str(passage) for passage in clinical_context)
+
+    structured_data = fused.get("structured_data", [])
+    if structured_data:
+        parts.append("\n=== Dữ liệu cấu trúc ===")
+        parts.extend(str(item) for item in structured_data)
+
+    memory_context = fused.get("memory_context", [])
+    if memory_context:
+        parts.append("\n=== Ghi chú đặc biệt ===")
+        parts.extend(str(mem) for mem in memory_context)
+
+    return "\n".join(parts).strip() or "Không có dữ liệu ngữ cảnh."

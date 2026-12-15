@@ -95,5 +95,5 @@ class MemoryExtractionToolComponent(Component):
 
         return Data(data={
             "status": "success",
-            "facts": [f.__dict__ for f in stored],
+            "facts": stored,
         })

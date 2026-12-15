@@ -24,7 +24,7 @@ dependencies = [
 where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "langflow/custom_components"]
 testpaths = ["tests"]
 markers = [
     "integration: requires Docker-backed services",

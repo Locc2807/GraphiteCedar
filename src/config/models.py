@@ -133,6 +133,34 @@ class ClinicalChunk:
     text: str
     content_sha256: str
 
+    @classmethod
+    def from_record(
+        cls, record: dict[str, Any], *, default_tenant: str = "default"
+    ) -> "ClinicalChunk":
+        """Build a chunk from a flat dict (e.g. a Langflow ``Data`` payload).
+
+        Flat records use "" for "not set"; the canonical chunk (and therefore the
+        Qdrant payload) uses ``None``, so both ingestion paths store the same thing.
+        """
+
+        def optional(key: str) -> str | None:
+            value = record.get(key)
+            return None if value in (None, "") else str(value)
+
+        return cls(
+            chunk_ref_code=str(record.get("chunk_ref_code") or ""),
+            tenant_id=str(record.get("tenant_id") or default_tenant),
+            patient_ref_code=str(record.get("patient_ref_code") or ""),
+            examination_ref_code=optional("examination_ref_code"),
+            chunk_type=str(record.get("chunk_type") or ""),
+            source_ref_type=str(record.get("source_ref_type") or ""),
+            source_ref_code=str(record.get("source_ref_code") or ""),
+            parent_ref_code=optional("parent_ref_code"),
+            date=optional("date"),
+            text=str(record.get("text") or ""),
+            content_sha256=str(record.get("content_sha256") or ""),
+        )
+
 
 # ============================================================================
 # Query Analysis (SLM structured output)
