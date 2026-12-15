@@ -13,6 +13,7 @@ class Settings:
     # Qdrant
     qdrant_url: str = "http://qdrant:6333"
     qdrant_collection: str = "clinical_chunks"
+    qdrant_prefer_grpc: bool = False
 
     # Neo4j
     neo4j_uri: str = "bolt://neo4j:7687"
@@ -72,6 +73,7 @@ def get_settings() -> Settings:
         postgres_dsn=os.getenv("POSTGRES_DSN", Settings.postgres_dsn),
         qdrant_url=os.getenv("QDRANT_URL", Settings.qdrant_url),
         qdrant_collection=os.getenv("QDRANT_COLLECTION", Settings.qdrant_collection),
+        qdrant_prefer_grpc=_as_bool("QDRANT_PREFER_GRPC", False),
         neo4j_uri=os.getenv("NEO4J_URI", Settings.neo4j_uri),
         neo4j_user=os.getenv("NEO4J_USER", Settings.neo4j_user),
         neo4j_password=os.getenv("NEO4J_PASSWORD", Settings.neo4j_password),

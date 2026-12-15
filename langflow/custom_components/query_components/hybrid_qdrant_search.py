@@ -9,6 +9,7 @@ from lfx.io import BoolInput, HandleInput, IntInput, Output, StrInput
 from lfx.schema import Data, DataFrame
 from lfx.log.logger import logger
 
+from config.clients import resolve_qdrant_url
 from config.config import get_settings
 from retrieval.sparse_encoder import SparseEncoderUnavailable, get_sparse_encoder
 
@@ -72,14 +73,14 @@ class HybridQdrantSearch(Component):
         StrInput(
             name="host",
             display_name="Qdrant Host",
-            info="Qdrant hostname (use 'qdrant' inside Docker).",
-            value="qdrant",
+            info="Optional override. Leave empty to use QDRANT_URL (recommended).",
+            value="",
         ),
         StrInput(
             name="port",
             display_name="Qdrant Port",
-            info="Qdrant HTTP port.",
-            value="6333",
+            info="Optional override, only used together with Qdrant Host (HTTP port).",
+            value="",
         ),
     ]
 
@@ -89,16 +90,17 @@ class HybridQdrantSearch(Component):
 
     # One Qdrant client (and gRPC channel) per process instead of one per search.
     _qclient = None
-    _qclient_key: tuple[str, int] | None = None
+    _qclient_key: tuple[str, bool] | None = None
 
     @classmethod
-    def _get_qdrant_client(cls, host: str, port: int):
-        key = (host, port)
+    def _get_qdrant_client(cls, url: str):
+        prefer_grpc = get_settings().qdrant_prefer_grpc
+        key = (url, prefer_grpc)
         with _qclient_lock:
             if cls._qclient is None or cls._qclient_key != key:
                 from qdrant_client import QdrantClient
 
-                cls._qclient = QdrantClient(host=host, port=port, prefer_grpc=True)
+                cls._qclient = QdrantClient(url=url, prefer_grpc=prefer_grpc)
                 cls._qclient_key = key
             return cls._qclient
 
@@ -195,7 +197,7 @@ class HybridQdrantSearch(Component):
 
         query_filter = models.Filter(must=filter_conditions) if filter_conditions else None
 
-        client = self._get_qdrant_client(self.host, int(self.port))
+        client = self._get_qdrant_client(resolve_qdrant_url(self.host, self.port))
         k = int(self.number_of_results or 10)
         
         # Dense Vector Generation

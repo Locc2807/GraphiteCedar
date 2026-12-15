@@ -214,14 +214,14 @@ def test_graph_retriever_component_borrows_the_shared_client_and_never_closes_it
 #  Qdrant shared client
 # --------------------------------------------------------------------------- #
 
-def test_hybrid_search_reuses_one_qdrant_client_per_host_and_port():
+def test_hybrid_search_reuses_one_qdrant_client_per_url():
     from query_components.hybrid_qdrant_search import HybridQdrantSearch
 
     HybridQdrantSearch._qclient = None
     with patch("qdrant_client.QdrantClient", side_effect=lambda **kw: MagicMock(name="client")) as cls:
-        first = HybridQdrantSearch._get_qdrant_client("qdrant", 6333)
-        again = HybridQdrantSearch._get_qdrant_client("qdrant", 6333)
-        moved = HybridQdrantSearch._get_qdrant_client("other", 6333)
+        first = HybridQdrantSearch._get_qdrant_client("http://qdrant:6333")
+        again = HybridQdrantSearch._get_qdrant_client("http://qdrant:6333")
+        moved = HybridQdrantSearch._get_qdrant_client("http://other:6333")
 
     assert first is again and first is not moved
     assert cls.call_count == 2

@@ -19,6 +19,21 @@ from config.qdrant_payload import build_qdrant_payload, make_qdrant_point_id
 logger = logging.getLogger(__name__)
 
 
+def resolve_qdrant_url(host: str | None = None, port: Any = None) -> str:
+    """One place that decides which Qdrant to talk to.
+
+    ``QDRANT_URL`` is the single source of truth (API, init, ingest and Langflow
+    components all use it). Langflow components still expose host/port inputs;
+    they are optional overrides and only used when ``host`` is non-empty.
+    """
+    from config.config import get_settings
+
+    host = (host or "").strip()
+    if not host:
+        return get_settings().qdrant_url
+    return f"http://{host}:{int(port) if str(port or '').strip() else 6333}"
+
+
 # ============================================================================
 # Qdrant Client (official qdrant-client SDK)
 # ============================================================================

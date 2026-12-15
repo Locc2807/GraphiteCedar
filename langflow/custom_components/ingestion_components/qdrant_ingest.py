@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 
-from config.clients import QdrantClient as ClinicalQdrant
+from config.clients import QdrantClient as ClinicalQdrant, resolve_qdrant_url
 from config.models import ClinicalChunk
 from lfx.custom import Component
 from lfx.io import HandleInput, IntInput, Output, StrInput
@@ -54,14 +54,14 @@ class QdrantIngestComponent(Component):
         StrInput(
             name="host",
             display_name="Qdrant Host",
-            value="qdrant",
-            required=True,
+            info="Optional override. Leave empty to use QDRANT_URL (recommended).",
+            value="",
         ),
         StrInput(
             name="port",
             display_name="Qdrant Port",
-            value="6333",
-            required=True,
+            info="Optional override, only used together with Qdrant Host.",
+            value="",
         ),
         IntInput(
             name="batch_size",
@@ -92,7 +92,7 @@ class QdrantIngestComponent(Component):
         if not chunks:
             return 0
 
-        qdrant = ClinicalQdrant(f"http://{self.host}:{int(self.port)}", self.collection_name)
+        qdrant = ClinicalQdrant(resolve_qdrant_url(self.host, self.port), self.collection_name)
         # health() is "collection exists"; only probe the vector size when we must create it.
         if not qdrant.health():
             qdrant.ensure_collection(len(self.embedding.embed_query("probe")))

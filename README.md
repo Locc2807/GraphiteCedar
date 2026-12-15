@@ -16,6 +16,8 @@ Query path: Query Analyzer (SLM) -> SQL / Graph / hybrid Qdrant / Memory retriev
 
 Ingestion path: parse -> normalize -> PostgreSQL -> chunks -> Neo4j projection -> embeddings -> Qdrant -> entity detection.
 
+Qdrant endpoint: `QDRANT_URL` (default `http://qdrant:6333`) is the single source of truth for the API, `init_system`, ingestion and the Langflow components; the components' Host/Port inputs are optional overrides and are empty by default. Langflow's hybrid search uses HTTP unless `QDRANT_PREFER_GRPC=true` (gRPC port 6334). The `qdrant` Compose service has an HTTP healthcheck, and `api` waits for it.
+
 ### Where to read more
 
 When sources disagree, trust executable code and config first, then the schema files, then prose docs (see `AGENTS.md`).
