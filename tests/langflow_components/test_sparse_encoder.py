@@ -144,7 +144,7 @@ def _component(hybrid=True):
     HybridQdrantSearch._sparse_unavailable_logged = False
     comp = HybridQdrantSearch.__new__(HybridQdrantSearch)
     comp.search_query = Message(text="men gan")
-    comp.analysis = None
+    comp.analysis = Data(data={"patient_scope": "PAT-TEST-001"})  # search is fail-closed without a scope
     comp.number_of_results = 3
     comp.hybrid_search = hybrid
     comp.collection_name = "clinical_chunks"

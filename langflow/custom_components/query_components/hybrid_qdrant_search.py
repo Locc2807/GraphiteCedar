@@ -163,19 +163,20 @@ class HybridQdrantSearch(Component):
             elif isinstance(val, dict):
                 raw = val
 
-        if self.analysis is not None and not raw:
+        # Fail closed: without a patient scope an unfiltered search would reach every
+        # patient's chunks, so return nothing (SQL and memory retrieval do the same).
+        patient_ref = raw.get("patient_scope") or ""
+        if not patient_ref:
+            logger.warning("Hybrid search requires a patient scope; returning no results.")
             return DataFrame([])
 
-        # Build filter from analysis patient_scope and vector_filter hints
-        patient_ref = raw.get("patient_scope") or ""
-        filter_conditions = []
-        if patient_ref:
-            filter_conditions.append(
-                models.FieldCondition(
-                    key="patient_ref_code",
-                    match=models.MatchValue(value=str(patient_ref)),
-                )
+        # Build filter from patient_scope and vector_filter hints
+        filter_conditions = [
+            models.FieldCondition(
+                key="patient_ref_code",
+                match=models.MatchValue(value=str(patient_ref)),
             )
+        ]
 
         vector_filter = raw.get("vector_filter", {}) or {}
         chunk_type = vector_filter.get("chunk_type")

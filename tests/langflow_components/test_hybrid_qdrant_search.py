@@ -34,7 +34,7 @@ def test_dense_only_search_returns_list_data(mock_qc):
 
     comp = HybridQdrantSearch.__new__(HybridQdrantSearch)
     comp.search_query = Message(text="huyết áp")
-    comp.analysis = None
+    comp.analysis = Data(data={"patient_scope": "PAT-TEST-001"})
     comp.number_of_results = 3
     comp.hybrid_search = False
     comp.collection_name = "clinical_chunks"
@@ -47,8 +47,8 @@ def test_dense_only_search_returns_list_data(mock_qc):
     comp.embedding = mock_embedding
 
     fake_points = [
-        _make_fake_point(1, 0.70, "BP 135/63 bình thường", chunk_ref_code="CHK_VS001"),
-        _make_fake_point(2, 0.88, "Huyết áp tâm thu 135", chunk_ref_code="CHK_VS002"),
+        _make_fake_point(1, 0.70, "BP 120/80 bình thường", chunk_ref_code="CHK_VS001"),
+        _make_fake_point(2, 0.88, "Huyết áp tâm thu 120", chunk_ref_code="CHK_VS002"),
     ]
     mock_client = MagicMock()
     mock_client.query_points.return_value.points = fake_points
@@ -98,3 +98,58 @@ def test_search_with_analysis_filter(mock_qc):
     assert isinstance(result, DataFrame)
     assert len(records) == 1
     assert records[0]["text"] == "GOT/ALT result"
+
+
+def _unscoped_component(analysis):
+    from query_components.hybrid_qdrant_search import HybridQdrantSearch
+
+    HybridQdrantSearch._qclient = None
+    comp = HybridQdrantSearch.__new__(HybridQdrantSearch)
+    comp.search_query = Message(text="men gan")
+    comp.analysis = analysis
+    comp.number_of_results = 5
+    comp.hybrid_search = False
+    comp.collection_name = "clinical_chunks"
+    comp.host = "qdrant"
+    comp.port = "6333"
+    comp.vector_name = ""
+    comp.embedding = MagicMock()
+    return comp
+
+
+@patch("qdrant_client.QdrantClient")
+def test_search_without_patient_scope_fails_closed(mock_qc):
+    """No patient scope must never become an unfiltered, cross-patient search."""
+    cases = [
+        None,
+        Data(data={}),
+        Data(data={"patient_scope": ""}),
+        Data(data={"patient_scope": None}),
+        Data(data={"vector_filter": {"chunk_type": "lab_item"}}),  # hints alone are not a scope
+        {"retrieval_plan": {"vector": True}},
+    ]
+    for analysis in cases:
+        comp = _unscoped_component(analysis)
+        result = comp.search()
+
+        assert isinstance(result, DataFrame)
+        assert len(result) == 0, analysis
+        comp.embedding.embed_query.assert_not_called()
+        mock_qc.return_value.query_points.assert_not_called()
+        mock_qc.return_value.search.assert_not_called()
+
+
+@patch("qdrant_client.QdrantClient")
+def test_search_always_filters_on_patient_scope(mock_qc):
+    """The patient filter is present in the Qdrant query when a scope is given."""
+    comp = _unscoped_component(Data(data={"patient_scope": "PAT-TEST-001"}))
+    comp.embedding.embed_query.return_value = [0.2] * 1024
+    mock_client = MagicMock()
+    mock_client.query_points.return_value.points = [_make_fake_point(1, 0.9, "x")]
+    mock_qc.return_value = mock_client
+
+    comp.search()
+
+    flt = mock_client.query_points.call_args.kwargs["query_filter"]
+    assert [(c.key, c.match.value) for c in flt.must] == [("patient_ref_code", "PAT-TEST-001")]
+
