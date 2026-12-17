@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from lfx.custom import Component
 from lfx.io import HandleInput, Output, StrInput
-from lfx.schema import Data
+from lfx.schema import Data, DataFrame
 
 from config.config import get_settings
 from retrieval.memory_manager import MemoryManager
@@ -37,7 +37,7 @@ class MemoryRetrievalComponent(Component):
         Output(display_name="Memory Entries", name="memory_entries", method="retrieve"),
     ]
 
-    def retrieve(self) -> list[Data]:
+    def retrieve(self) -> DataFrame:
         raw = {}
         val = self.analysis
         if val is not None:
@@ -54,10 +54,10 @@ class MemoryRetrievalComponent(Component):
         patient_ref = raw.get("patient_scope") or ""
 
         if not patient_ref:
-            return []
+            return DataFrame([])
 
         settings = get_settings()
         manager = MemoryManager(settings.postgres_dsn)
         entries = manager.get_memory(patient_ref)
 
-        return [Data(data=entry) for entry in entries]
+        return DataFrame([Data(data=entry) for entry in entries])
