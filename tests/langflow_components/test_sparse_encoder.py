@@ -99,14 +99,21 @@ def test_missing_flagembedding_is_reported_once_and_remembered():
 
     with patch.dict(sys.modules, {"FlagEmbedding": Boom()}), _clean_env():
         enc = SparseEncoder()
+        after_first = None
         for _ in range(3):
             try:
                 enc.encode_one("q")
                 raise AssertionError("expected SparseEncoderUnavailable")
             except SparseEncoderUnavailable as exc:
                 assert "No module named 'torch'" in str(exc)
+            if after_first is None:
+                after_first = len(attempts)
 
-    assert len(attempts) == 1  # the failed import is not retried per query
+    # One import attempt happens on the first query. How many attributes it probes depends on
+    # the Python version (3.12 also touches __spec__/__path__), so assert that later queries
+    # add no further probes rather than a fixed count.
+    assert after_first > 0
+    assert len(attempts) == after_first  # the failed import is not retried per query
 
 
 def test_shared_encoder_is_a_singleton_until_reset():
