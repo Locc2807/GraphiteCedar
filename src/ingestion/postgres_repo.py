@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class PostgresRepository:
-    """CRUD operations against the clinical Graph RAG PostgreSQL schema."""
+    """CRUD operations against the clinical GraphRAG PostgreSQL schema."""
 
     def __init__(self, dsn: str):
         import psycopg

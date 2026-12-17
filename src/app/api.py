@@ -340,7 +340,7 @@ def create_app(
 
     if langflow_client is not None:
         # Test path: build app with deps already constructed — skip lifespan.
-        app = FastAPI(title="Healthcare Graph RAG API")
+        app = FastAPI(title="Healthcare GraphRAG API")
         app.state.settings = settings
         if isinstance(langflow_client, LangflowClient):
             app.state.langflow_client = LangflowService(
@@ -351,7 +351,7 @@ def create_app(
             app.state.langflow_client = langflow_client
         # DB + ingestion services are not auto-built in the test path.
     else:
-        app = FastAPI(title="Healthcare Graph RAG API", lifespan=lifespan)
+        app = FastAPI(title="Healthcare GraphRAG API", lifespan=lifespan)
         app.state.settings = settings
 
     # Health probes stay open; everything that reads or writes clinical data,
