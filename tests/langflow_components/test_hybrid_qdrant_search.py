@@ -47,8 +47,8 @@ def test_dense_only_search_returns_list_data(mock_qc):
     comp.embedding = mock_embedding
 
     fake_points = [
-        _make_fake_point(1, 0.70, "BP 135/63 bình thường", chunk_ref_code="CHK_VS001"),
-        _make_fake_point(2, 0.88, "Huyết áp tâm thu 135", chunk_ref_code="CHK_VS002"),
+        _make_fake_point(1, 0.70, "BP 120/80 bình thường", chunk_ref_code="CHK_VS001"),
+        _make_fake_point(2, 0.88, "Huyết áp tâm thu 120", chunk_ref_code="CHK_VS002"),
     ]
     mock_client = MagicMock()
     mock_client.query_points.return_value.points = fake_points

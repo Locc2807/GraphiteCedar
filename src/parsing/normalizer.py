@@ -58,7 +58,7 @@ def _coerce_image_links(value: Any) -> list[Any]:
 
 
 def normalize_exam(exam: dict[str, Any]) -> NormalizedExam:
-    bp_raw, systolic, diastolic = _parse_blood_pressure(exam.get("blood_pressure"))
+    bp_raw, systolic, diastolic, heart_rate = _parse_vitals(exam)
     return NormalizedExam(
         patient_ref_code=str(exam["patient_ref_code"]),
         examination_ref_code=str(exam["examination_ref_code"]),
@@ -66,24 +66,79 @@ def normalize_exam(exam: dict[str, Any]) -> NormalizedExam:
         blood_pressure_raw=bp_raw,
         systolic=systolic,
         diastolic=diastolic,
-        heart_rate=blank_to_none(exam.get("heart_rate")),
+        heart_rate=heart_rate,
         temperature=blank_to_none(exam.get("temperature")),
         breathing_rate=blank_to_none(exam.get("breathing_rate")),
-        weight=blank_to_none(exam.get("weight")),
-        height=blank_to_none(exam.get("height")),
-        bmi=blank_to_none(exam.get("bmi")),
+        weight=_measurement(exam.get("weight")),
+        height=_measurement(exam.get("height")),
+        bmi=_measurement(exam.get("bmi")),
         raw_payload=exam,
     )
 
 
-def _parse_blood_pressure(value: Any) -> tuple[str | None, int | None, int | None]:
-    if value is None or value == "":
-        return (None, None, None)
-    raw = str(value).strip()
-    match = re.fullmatch(r"\s*(\d{2,3})\s*/\s*(\d{2,3})\s*", raw)
-    if not match:
-        return (raw, None, None)
-    return (raw, int(match.group(1)), int(match.group(2)))
+_BP_SHAPE = re.compile(r"(\d{2,3})\s*/\s*(\d{2,3})")
+_INT_SHAPE = re.compile(r"\d{1,3}")
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _is_missing(value: Any) -> bool:
+    """True for None, blanks and placeholders such as "/" (nothing alphanumeric)."""
+    return not any(ch.isalnum() for ch in _text(value))
+
+
+def _measurement(value: Any) -> Any:
+    """A body measurement; "", placeholders and zero all mean "not measured"."""
+    if _is_missing(value):
+        return None
+    try:
+        if float(_text(value)) == 0:
+            return None
+    except ValueError:
+        pass
+    return value
+
+
+def _parse_vitals(
+    exam: dict[str, Any],
+) -> tuple[str | None, int | None, int | None, str | None]:
+    """Return (blood_pressure_raw, systolic, diastolic, heart_rate).
+
+    Sources label these inconsistently: ``pulse`` often carries "120/80" while
+    ``blood_pressure`` carries "72". So the three fields (``blood_pressure``,
+    ``pulse``, ``heart_rate``) are classified by the *shape* of the value:
+    ``N/N`` is a blood pressure and a plain integer is a heart rate, whichever
+    field it arrived in. Within a shape, the field that names it wins.
+    """
+    bp_field = exam.get("blood_pressure")
+    pulse_field = exam.get("pulse")
+    hr_field = exam.get("heart_rate")
+
+    def first(fields: tuple[Any, ...], shape: re.Pattern[str]) -> re.Match[str] | None:
+        for value in fields:
+            match = shape.fullmatch(_text(value))
+            if match:
+                return match
+        return None
+
+    bp = first((bp_field, pulse_field, hr_field), _BP_SHAPE)
+    hr = first((hr_field, pulse_field, bp_field), _INT_SHAPE)
+
+    heart_rate = None
+    if hr is not None and int(hr.group(0)) > 0:
+        heart_rate = str(int(hr.group(0)))
+
+    if bp is not None:
+        return (f"{bp.group(1)}/{bp.group(2)}", int(bp.group(1)), int(bp.group(2)), heart_rate)
+
+    # No N/N value anywhere: keep an unparseable blood_pressure as raw text only
+    # (e.g. "high"); a bare integer was already taken as the heart rate above.
+    raw = _text(bp_field)
+    if _is_missing(raw) or _INT_SHAPE.fullmatch(raw):
+        return (None, None, None, heart_rate)
+    return (raw, None, None, heart_rate)
 
 
 def normalize_bundle(parsed) -> NormalizedClinicalBundle:
